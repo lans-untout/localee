@@ -10,10 +10,10 @@ public interface IRedactor
 {
     void RegisterSecret(string name, string value);
     void RegisterSecrets(IEnumerable<KeyValuePair<string, string>> secrets);
-    string Redact(string? input);
-    string Redact(string? input, out int matchCount);
+    string Redact(string input);
+    string Redact(string input, out int matchCount);
     int MaxSecretLength { get; }
-    bool ContainsAnySecret(string? input);
+    bool ContainsAnySecret(string input);
 }
 
 public sealed partial class SecretRedactor : IRedactor
@@ -45,13 +45,19 @@ public sealed partial class SecretRedactor : IRedactor
     {
         get
         {
-            lock (_lock) return _maxSecretLength;
+            lock (_lock)
+            {
+                return _maxSecretLength;
+            }
         }
     }
 
     public void RegisterSecret(string name, string value)
     {
-        if (string.IsNullOrEmpty(value)) return;
+        if (string.IsNullOrEmpty(value))
+        {
+            return;
+        }
 
         var label = string.IsNullOrWhiteSpace(name) ? "[REDACTED]" : $"[REDACTED:{name}]";
         lock (_lock)
@@ -59,10 +65,16 @@ public sealed partial class SecretRedactor : IRedactor
             AddCandidate(value, label);
 
             var trimmed = value.Trim();
-            if (trimmed != value) AddCandidate(trimmed, label);
+            if (trimmed != value)
+            {
+                AddCandidate(trimmed, label);
+            }
 
             var urlEncoded = Uri.EscapeDataString(trimmed);
-            if (urlEncoded != trimmed) AddCandidate(urlEncoded, label);
+            if (urlEncoded != trimmed)
+            {
+                AddCandidate(urlEncoded, label);
+            }
 
             var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(trimmed));
             AddCandidate(b64, label);
@@ -91,12 +103,15 @@ public sealed partial class SecretRedactor : IRedactor
         }
     }
 
-    public string Redact(string? input) => Redact(input, out _);
+    public string Redact(string input) => Redact(input, out _);
 
-    public string Redact(string? input, out int matchCount)
+    public string Redact(string input, out int matchCount)
     {
         matchCount = 0;
-        if (string.IsNullOrEmpty(input)) return input ?? string.Empty;
+        if (string.IsNullOrEmpty(input))
+        {
+            return input ?? string.Empty;
+        }
 
         SecretPattern[] snapshot;
         lock (_lock)
@@ -124,13 +139,21 @@ public sealed partial class SecretRedactor : IRedactor
         result = GitHubTokenRegex().Replace(result, _ => { count++; return "[REDACTED:GITHUB_TOKEN]"; });
         result = BearerTokenRegex().Replace(result, m =>
         {
-            if (m.Groups[2].Value.StartsWith("[REDACTED", StringComparison.Ordinal)) return m.Value;
+            if (m.Groups[2].Value.StartsWith("[REDACTED", StringComparison.Ordinal))
+            {
+                return m.Value;
+            }
+
             count++;
             return m.Groups[1].Value + "[REDACTED]";
         });
         result = UrlCredentialsRegex().Replace(result, m =>
         {
-            if (m.Groups[2].Value.StartsWith("[REDACTED", StringComparison.Ordinal)) return m.Value;
+            if (m.Groups[2].Value.StartsWith("[REDACTED", StringComparison.Ordinal))
+            {
+                return m.Value;
+            }
+
             count++;
             return m.Groups[1].Value + "[REDACTED]" + m.Groups[3].Value;
         });
@@ -138,7 +161,10 @@ public sealed partial class SecretRedactor : IRedactor
         {
             var val = m.Groups[2].Value;
             if (val.StartsWith("[REDACTED", StringComparison.Ordinal) || val.StartsWith("${secret:", StringComparison.Ordinal))
+            {
                 return m.Value;
+            }
+
             count++;
             return m.Groups[1].Value + "[REDACTED]";
         });
@@ -147,15 +173,21 @@ public sealed partial class SecretRedactor : IRedactor
         return result;
     }
 
-    public bool ContainsAnySecret(string? input)
+    public bool ContainsAnySecret(string input)
     {
-        if (string.IsNullOrEmpty(input)) return false;
+        if (string.IsNullOrEmpty(input))
+        {
+            return false;
+        }
+
         lock (_lock)
         {
             foreach (var item in _secrets)
             {
                 if (input.Contains(item.Token, StringComparison.Ordinal))
+                {
                     return true;
+                }
             }
         }
         return false;
@@ -163,7 +195,11 @@ public sealed partial class SecretRedactor : IRedactor
 
     private void AddCandidate(string token, string replacement)
     {
-        if (token.Length < MinSecretLength) return;
+        if (token.Length < MinSecretLength)
+        {
+            return;
+        }
+
         if (_seenTokens.Add(token))
         {
             _secrets.Add(new SecretPattern(token, replacement));
@@ -191,7 +227,11 @@ public sealed class RedactingTextBuffer
 
     public string AppendChunk(string chunk)
     {
-        if (string.IsNullOrEmpty(chunk)) return string.Empty;
+        if (string.IsNullOrEmpty(chunk))
+        {
+            return string.Empty;
+        }
+
         _pending.Append(chunk);
 
         var keepTail = Math.Max(0, _redactor.MaxSecretLength - 1);
@@ -218,7 +258,11 @@ public sealed class RedactingTextBuffer
 
     public string Flush()
     {
-        if (_pending.Length == 0) return string.Empty;
+        if (_pending.Length == 0)
+        {
+            return string.Empty;
+        }
+
         var text = _pending.ToString();
         _pending.Clear();
         return _redactor.Redact(text);

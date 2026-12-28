@@ -21,10 +21,10 @@ public sealed class RemoteCommand
 {
     public string Executable { get; init; } = string.Empty;
     public IReadOnlyList<string> Arguments { get; init; } = [];
-    public string? WorkingDirectory { get; init; }
-    public string? RawScript { get; init; } // Used only for controlled, non-secret bash scripts
-    public byte[]? StdinBytes { get; init; }
-    public IReadOnlyDictionary<string, string>? TempEnvSecrets { get; init; }
+    public string WorkingDirectory { get; init; }
+    public string RawScript { get; init; } // Used only for controlled, non-secret bash scripts
+    public byte[] StdinBytes { get; init; }
+    public IReadOnlyDictionary<string, string> TempEnvSecrets { get; init; }
     public bool RequirePrivilege { get; init; }
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 }
@@ -82,12 +82,20 @@ public sealed class InMemoryRunEventSink : IRunEventSink
 
     public IReadOnlyList<RunEvent> Events
     {
-        get { lock (_lock) return [.. _events]; }
+        get { lock (_lock)
+            {
+                return [.. _events];
+            }
+        }
     }
 
     public Task EmitAsync(RunEvent runEvent, CancellationToken ct = default)
     {
-        lock (_lock) _events.Add(runEvent);
+        lock (_lock)
+        {
+            _events.Add(runEvent);
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -105,7 +113,7 @@ public sealed class PipelineContext
     public required IRedactor Redactor { get; init; }
     public required IRunEventSink Events { get; init; }
     public bool ResumeMode { get; init; }
-    public Dictionary<string, object?> Bag { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, object> Bag { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task EmitLineAsync(string stepId, string line, bool isStdErr = false, CancellationToken ct = default)
     {
@@ -137,7 +145,7 @@ public interface IPipelineStep
     Task<bool> CanResumeSkipAsync(PipelineContext ctx, CancellationToken ct) => Task.FromResult(false);
     Task<StepPlan> DescribeAsync(PipelineContext ctx, CancellationToken ct);
     Task<StepResult> ExecuteAsync(PipelineContext ctx, CancellationToken ct);
-    Task<StepResult?> CompensateAsync(PipelineContext ctx, CancellationToken ct) => Task.FromResult<StepResult?>(null);
+    Task<StepResult> CompensateAsync(PipelineContext ctx, CancellationToken ct) => Task.FromResult<StepResult>(null);
 }
 
 public sealed class PipelineDefinition
@@ -157,9 +165,9 @@ public sealed class PipelineResult
 
 public sealed class PipelineRunner
 {
-    private readonly IRemoteLockManager? _lockManager;
+    private readonly IRemoteLockManager _lockManager;
 
-    public PipelineRunner(IRemoteLockManager? lockManager = null)
+    public PipelineRunner(IRemoteLockManager lockManager = null)
     {
         _lockManager = lockManager;
     }
@@ -184,7 +192,7 @@ public sealed class PipelineRunner
         var plans = new List<StepPlan>();
         var results = new List<StepResult>();
         var executedSteps = new Stack<IPipelineStep>();
-        IAsyncDisposable? remoteLock = null;
+        IAsyncDisposable remoteLock = null;
 
         try
         {

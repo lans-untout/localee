@@ -15,21 +15,37 @@ public static partial class SecretReferences
 
     public static string Format(string secretId) => $"${{secret:{secretId}}}";
 
-    public static bool TryExtractSingleId(string? value, out string secretId)
+    public static bool TryExtractSingleId(string value, out string secretId)
     {
         secretId = string.Empty;
-        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
         var match = ReferenceRegex().Match(value.Trim());
-        if (!match.Success || match.Value != value.Trim()) return false;
+        if (!match.Success || match.Value != value.Trim())
+        {
+            return false;
+        }
+
         secretId = match.Groups[1].Value;
         return true;
     }
 
-    public static IReadOnlyList<string> ExtractAllIds(string? text)
+    public static IReadOnlyList<string> ExtractAllIds(string text)
     {
-        if (string.IsNullOrEmpty(text)) return [];
+        if (string.IsNullOrEmpty(text))
+        {
+            return [];
+        }
+
         var matches = ReferenceRegex().Matches(text);
-        if (matches.Count == 0) return [];
+        if (matches.Count == 0)
+        {
+            return [];
+        }
+
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in matches)
         {
@@ -40,7 +56,7 @@ public static partial class SecretReferences
 
     public static string ResolveString(
         string input,
-        Func<string, string?> lookup,
+        Func<string, string> lookup,
         out List<string> missingSecretIds,
         out Dictionary<string, string> resolvedValues)
     {
@@ -54,7 +70,10 @@ public static partial class SecretReferences
             if (val is null)
             {
                 if (!missing.Contains(id, StringComparer.OrdinalIgnoreCase))
+                {
                     missing.Add(id);
+                }
+
                 return match.Value;
             }
             resolved[id] = val;
@@ -84,7 +103,11 @@ public static class SecretGenerator
 
     public static string Generate(int length = 32, SecretCharset charset = SecretCharset.UrlSafe)
     {
-        if (length < 8) throw new ArgumentOutOfRangeException(nameof(length), "Secret length must be at least 8.");
+        if (length < 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(length), "Secret length must be at least 8.");
+        }
+
         var alphabet = charset switch
         {
             SecretCharset.Alphanumeric => AlphaNum,
@@ -104,7 +127,11 @@ public static class SecretGenerator
 
     public static string GenerateBase64Url(int byteLength = 32)
     {
-        if (byteLength < 16) throw new ArgumentOutOfRangeException(nameof(byteLength), "Byte length must be at least 16.");
+        if (byteLength < 16)
+        {
+            throw new ArgumentOutOfRangeException(nameof(byteLength), "Byte length must be at least 16.");
+        }
+
         var bytes = RandomNumberGenerator.GetBytes(byteLength);
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
@@ -114,17 +141,20 @@ public static class SecretLifecycleAnalyzer
 {
     public static IReadOnlyList<SecretUsageReference> FindWhereUsed(
         Workspace workspace,
-        AppSettings? appSettings = null,
-        string? filterSecretId = null)
+        AppSettings appSettings = null,
+        string filterSecretId = null)
     {
         var results = new List<SecretUsageReference>();
 
-        void AddRefs(string? value, string locType, string targetId, string field)
+        void AddRefs(string value, string locType, string targetId, string field)
         {
             foreach (var id in SecretReferences.ExtractAllIds(value))
             {
                 if (filterSecretId is not null && !string.Equals(id, filterSecretId, StringComparison.OrdinalIgnoreCase))
+                {
                     continue;
+                }
+
                 results.Add(new SecretUsageReference
                 {
                     SecretId = id,
@@ -170,7 +200,11 @@ public static class SecretLifecycleAnalyzer
         var alerts = new List<ExpiringSecretAlert>();
         foreach (var meta in secrets)
         {
-            if (meta.ExpiresAtUtc is null) continue;
+            if (meta.ExpiresAtUtc is null)
+            {
+                continue;
+            }
+
             var daysLeft = (int)Math.Floor((meta.ExpiresAtUtc.Value - nowUtc).TotalDays);
             if (daysLeft <= warnDays)
             {

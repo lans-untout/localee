@@ -16,15 +16,25 @@ public static partial class PosixShell
 
     public static string Quote(string value)
     {
-        if (value.Length == 0) return "''";
-        if (SafeTokenRegex().IsMatch(value)) return value;
+        if (value.Length == 0)
+        {
+            return "''";
+        }
+
+        if (SafeTokenRegex().IsMatch(value))
+        {
+            return value;
+        }
+
         return "'" + value.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
     }
 
-    public static string FormatCommand(string executable, IEnumerable<string>? args = null)
+    public static string FormatCommand(string executable, IEnumerable<string> args = null)
     {
         if (string.IsNullOrWhiteSpace(executable))
+        {
             throw new ArgumentException("Executable is required.", nameof(executable));
+        }
 
         var sb = new StringBuilder();
         sb.Append(Quote(executable));
@@ -45,7 +55,10 @@ public static partial class PosixShell
             .Select(s => s.Replace('\\', '/'))
             .ToArray();
 
-        if (parts.Length == 0) return "/";
+        if (parts.Length == 0)
+        {
+            return "/";
+        }
 
         var leadingSlash = parts[0].StartsWith('/');
         var normalized = parts

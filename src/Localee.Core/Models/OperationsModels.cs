@@ -74,9 +74,9 @@ public sealed class RunRecord
 {
     public string RunId { get; set; } = Guid.NewGuid().ToString("N")[..12];
     public string Action { get; set; } = string.Empty;
-    public string? AppId { get; set; }
-    public string? EnvironmentId { get; set; }
-    public string? ServerId { get; set; }
+    public string AppId { get; set; }
+    public string EnvironmentId { get; set; }
+    public string ServerId { get; set; }
     public bool DryRun { get; set; }
     public string ActorUser { get; set; } = Environment.UserName;
     public string ActorHost { get; set; } = Environment.MachineName;
@@ -84,10 +84,10 @@ public sealed class RunRecord
     public DateTimeOffset? FinishedAtUtc { get; set; }
     public RunStatus Status { get; set; } = RunStatus.Pending;
     public ErrorCategory ErrorCategory { get; set; } = ErrorCategory.None;
-    public string? Summary { get; set; }
-    public string? RollbackHint { get; set; }
-    public string? TargetTag { get; set; }
-    public string? PreviousTag { get; set; }
+    public string Summary { get; set; }
+    public string RollbackHint { get; set; }
+    public string TargetTag { get; set; }
+    public string PreviousTag { get; set; }
 }
 
 public sealed class RunEvent
@@ -95,8 +95,8 @@ public sealed class RunEvent
     public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
     public string RunId { get; set; } = string.Empty;
     public RunEventKind Kind { get; set; }
-    public string? StepId { get; set; }
-    public string? StepName { get; set; }
+    public string StepId { get; set; }
+    public string StepName { get; set; }
     public bool IsStdErr { get; set; }
     public string Message { get; set; } = string.Empty;
     public int? ExitCode { get; set; }
@@ -110,10 +110,10 @@ public sealed class AuditEntry
     public string Action { get; set; } = string.Empty;
     public string ActorUser { get; set; } = Environment.UserName;
     public string ActorHost { get; set; } = Environment.MachineName;
-    public string? AppId { get; set; }
-    public string? EnvironmentId { get; set; }
-    public string? ServerId { get; set; }
-    public string? RunId { get; set; }
+    public string AppId { get; set; }
+    public string EnvironmentId { get; set; }
+    public string ServerId { get; set; }
+    public string RunId { get; set; }
     public bool Success { get; set; }
     public string Details { get; set; } = string.Empty;
 }
@@ -125,7 +125,7 @@ public sealed class NotificationItem
     public NotificationSeverity Severity { get; set; } = NotificationSeverity.Info;
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
-    public string? EnvironmentId { get; set; }
+    public string EnvironmentId { get; set; }
     public bool IsRead { get; set; }
 }
 
@@ -175,8 +175,8 @@ public sealed class CrossEnvKeyDiffItem
 {
     public string Key { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty; // MissingInTarget | ExtraInTarget | Different | Same
-    public string? SourceValueMasked { get; set; }
-    public string? TargetValueMasked { get; set; }
+    public string SourceValueMasked { get; set; }
+    public string TargetValueMasked { get; set; }
     public bool IsSecretRef { get; set; }
 }
 
@@ -228,28 +228,28 @@ public sealed class ServerMetrics
     public long DiskUsedGb { get; set; }
     public double DiskUsedPercent => DiskTotalGb > 0 ? Math.Round(100.0 * DiskUsedGb / DiskTotalGb, 1) : 0;
     public string Uptime { get; set; } = string.Empty;
-    public string? Error { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class CertStatus
 {
     public string Domain { get; set; } = string.Empty;
-    public string? EnvironmentId { get; set; }
+    public string EnvironmentId { get; set; }
     public DateTimeOffset? NotBeforeUtc { get; set; }
     public DateTimeOffset? NotAfterUtc { get; set; }
     public int DaysLeft { get; set; }
-    public string? Issuer { get; set; }
-    public string? Subject { get; set; }
+    public string Issuer { get; set; }
+    public string Subject { get; set; }
     public List<string> Sans { get; set; } = [];
     public CertThresholdState State { get; set; }
-    public string? CertbotCertificateName { get; set; }
-    public string? Error { get; set; }
+    public string CertbotCertificateName { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class DnsCheckResult
 {
     public string Domain { get; set; } = string.Empty;
-    public string? ExpectedIp { get; set; }
+    public string ExpectedIp { get; set; }
     public List<string> ARecords { get; set; } = [];
     public List<string> AaaaRecords { get; set; } = [];
     public List<string> CnameRecords { get; set; } = [];
@@ -268,7 +268,7 @@ public sealed class HttpProbeResult
     public int StatusCode { get; set; }
     public long LatencyMs { get; set; }
     public bool Success { get; set; }
-    public string? Error { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class BackupRecord
@@ -278,7 +278,7 @@ public sealed class BackupRecord
     public string Kind { get; set; } = "postgres"; // postgres | volumes | letsencrypt | full
     public string RemotePath { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
-    public string? Sha256 { get; set; }
+    public string Sha256 { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public bool Verified { get; set; }
     public bool OffsiteSynced { get; set; }
@@ -292,17 +292,17 @@ public sealed class TimerStatus
     public bool Active { get; set; }
     public DateTimeOffset? LastRunUtc { get; set; }
     public DateTimeOffset? NextRunUtc { get; set; }
-    public string? LastStatus { get; set; } // success | failed | unknown
+    public string LastStatus { get; set; } // success | failed | unknown
     public bool IsStale { get; set; }
     public bool HasUnitDrift { get; set; }
-    public string? Details { get; set; }
+    public string Details { get; set; }
 }
 
 public sealed class TunnelInfo
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
     public string ServerId { get; set; } = string.Empty;
-    public string? EnvironmentId { get; set; }
+    public string EnvironmentId { get; set; }
     public string Label { get; set; } = string.Empty;
     public int LocalPort { get; set; }
     public string RemoteHost { get; set; } = "127.0.0.1";
@@ -353,7 +353,7 @@ public sealed class ReleaseNotesDiff
     public int AheadBy { get; set; }
     public int BehindBy { get; set; }
     public List<CommitSummary> Commits { get; set; } = [];
-    public string? Error { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class DatabaseLockInfo
@@ -372,10 +372,10 @@ public sealed class DatabaseHealthSummary
     public string ServerVersion { get; set; } = string.Empty;
     public int ActiveConnections { get; set; }
     public string DatabaseSize { get; set; } = string.Empty;
-    public string? MigrationSummary { get; set; }
+    public string MigrationSummary { get; set; }
     public List<DatabaseLockInfo> Locks { get; set; } = [];
     public List<DatabaseLockInfo> SlowQueries { get; set; } = [];
-    public string? Error { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class QueryResult
@@ -383,7 +383,7 @@ public sealed class QueryResult
     public List<string> Columns { get; set; } = [];
     public List<List<string>> Rows { get; set; } = [];
     public long DurationMs { get; set; }
-    public string? Error { get; set; }
+    public string Error { get; set; }
 }
 
 public sealed class RemoteLockInfo

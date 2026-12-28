@@ -58,7 +58,7 @@ public sealed class PipelineAndShellTests
         {
             new DelegateStep("s1", "First Step", true,
                 (_, _) => Task.FromResult(StepResult.Ok("s1", "done with SuperSecret12345")),
-                (_, _) => { compensated = true; return Task.FromResult<StepResult?>(StepResult.Ok("s1", "rolled back")); }),
+                (_, _) => { compensated = true; return Task.FromResult(StepResult.Ok("s1", "rolled back")); }),
             new DelegateStep("s2", "Failing Step", true,
                 (_, _) => Task.FromResult(StepResult.Fail("s2", "boom SuperSecret12345")))
         };
@@ -105,7 +105,7 @@ public sealed class PipelineAndShellTests
         string name,
         bool mutating,
         Func<PipelineContext, CancellationToken, Task<StepResult>> exec,
-        Func<PipelineContext, CancellationToken, Task<StepResult?>>? compensate = null) : IPipelineStep
+        Func<PipelineContext, CancellationToken, Task<StepResult>> compensate = null) : IPipelineStep
     {
         public string Id => id;
         public string Name => name;
@@ -114,8 +114,8 @@ public sealed class PipelineAndShellTests
         public Task<StepPlan> DescribeAsync(PipelineContext ctx, CancellationToken ct) =>
             Task.FromResult(new StepPlan(id, name, mutating, $"Run {name} with SuperSecret12345", ["echo SuperSecret12345"]));
         public Task<StepResult> ExecuteAsync(PipelineContext ctx, CancellationToken ct) => exec(ctx, ct);
-        public Task<StepResult?> CompensateAsync(PipelineContext ctx, CancellationToken ct) =>
-            compensate is null ? Task.FromResult<StepResult?>(null) : compensate(ctx, ct);
+        public Task<StepResult> CompensateAsync(PipelineContext ctx, CancellationToken ct) =>
+            compensate is null ? Task.FromResult<StepResult>(null) : compensate(ctx, ct);
     }
 
     private sealed class FakeLockManager : IRemoteLockManager
@@ -129,8 +129,8 @@ public sealed class PipelineAndShellTests
             return Task.FromResult<IAsyncDisposable>(new Handle(() => ReleaseCount++));
         }
 
-        public Task<RemoteLockInfo?> InspectAsync(ISshSession session, EnvironmentDefinition env, CancellationToken ct = default) =>
-            Task.FromResult<RemoteLockInfo?>(null);
+        public Task<RemoteLockInfo> InspectAsync(ISshSession session, EnvironmentDefinition env, CancellationToken ct = default) =>
+            Task.FromResult<RemoteLockInfo>(null);
 
         public Task ForceUnlockAsync(ISshSession session, EnvironmentDefinition env, string reason, CancellationToken ct = default) =>
             Task.CompletedTask;
@@ -144,7 +144,7 @@ public sealed class PipelineAndShellTests
     private sealed class StubSshSession : ISshSession
     {
         public ServerDefinition Server { get; } = new() { Id = "stub" };
-        public Task<CommandResult> RunAsync(RemoteCommand command, IProgress<OutputLine>? output = null, CancellationToken ct = default) =>
+        public Task<CommandResult> RunAsync(RemoteCommand command, IProgress<OutputLine> output = null, CancellationToken ct = default) =>
             Task.FromResult(new CommandResult { ExitCode = 0 });
         public Task<byte[]> ReadFileAsync(string remotePath, CancellationToken ct = default) => Task.FromResult(Array.Empty<byte>());
         public Task<bool> FileExistsAsync(string remotePath, CancellationToken ct = default) => Task.FromResult(false);
@@ -158,16 +158,16 @@ public sealed class PipelineAndShellTests
     {
         public bool IsUnlocked => true;
         public VaultMode Mode => VaultMode.DpapiOnly;
-        public Task InitializeAsync(VaultMode mode, string? masterPassword = null, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<bool> UnlockAsync(string? masterPassword = null, CancellationToken ct = default) => Task.FromResult(true);
+        public Task InitializeAsync(VaultMode mode, string masterPassword = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<bool> UnlockAsync(string masterPassword = null, CancellationToken ct = default) => Task.FromResult(true);
         public void Lock() { }
-        public Task SetSecretAsync(string secretId, string plaintext, SecretMetadata? metadata = null, string? versionNote = null, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string?> GetSecretAsync(string secretId, bool recordRevealAudit = false, CancellationToken ct = default) => Task.FromResult<string?>(null);
+        public Task SetSecretAsync(string secretId, string plaintext, SecretMetadata metadata = null, string versionNote = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<string> GetSecretAsync(string secretId, bool recordRevealAudit = false, CancellationToken ct = default) => Task.FromResult<string>(null);
         public Task<bool> DeleteSecretAsync(string secretId, CancellationToken ct = default) => Task.FromResult(false);
         public Task<bool> ExistsAsync(string secretId, CancellationToken ct = default) => Task.FromResult(false);
         public Task<IReadOnlyList<SecretMetadata>> ListMetadataAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SecretMetadata>>([]);
         public Task<IReadOnlyDictionary<string, string>> ExportAllPlaintextAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
-        public Task ChangeMasterPasswordAsync(string? currentPassword, string? newPassword, CancellationToken ct = default) => Task.CompletedTask;
+        public Task ChangeMasterPasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default) => Task.CompletedTask;
         public Task PopulateRedactorAsync(IRedactor redactor, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

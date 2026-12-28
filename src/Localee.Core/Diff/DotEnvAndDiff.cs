@@ -12,7 +12,7 @@ namespace Localee.Core.Diff;
 
 public sealed class DotEnvDocument
 {
-    public sealed record Entry(string RawLine, string? Key, string? Value);
+    public sealed record Entry(string RawLine, string Key, string Value);
 
     private readonly List<Entry> _entries = [];
     public IReadOnlyList<Entry> Entries => _entries;
@@ -134,7 +134,10 @@ public static class UnifiedDiffBuilder
         var changeIndices = new List<int>();
         for (var i = 0; i < ops.Count; i++)
         {
-            if (ops[i].Kind != ' ') changeIndices.Add(i);
+            if (ops[i].Kind != ' ')
+            {
+                changeIndices.Add(i);
+            }
         }
 
         var hunkStart = -1;
@@ -160,7 +163,10 @@ public static class UnifiedDiffBuilder
                 hunkEnd = e;
             }
         }
-        if (hunkStart != -1) hunks.Add((hunkStart, hunkEnd));
+        if (hunkStart != -1)
+        {
+            hunks.Add((hunkStart, hunkEnd));
+        }
 
         foreach (var (start, end) in hunks)
         {
@@ -235,19 +241,25 @@ public static class CrossEnvDiffAnalyzer
     public static CrossEnvDiffReport Compare(
         EnvironmentDefinition source,
         EnvironmentDefinition target,
-        IReadOnlyDictionary<string, string>? sourceOverrides = null,
-        IReadOnlyDictionary<string, string>? targetOverrides = null)
+        IReadOnlyDictionary<string, string> sourceOverrides = null,
+        IReadOnlyDictionary<string, string> targetOverrides = null)
     {
         var srcMap = new Dictionary<string, string>(source.Settings.EnvVars, StringComparer.Ordinal);
         if (sourceOverrides is not null)
         {
-            foreach (var kv in sourceOverrides) srcMap[kv.Key] = kv.Value;
+            foreach (var kv in sourceOverrides)
+            {
+                srcMap[kv.Key] = kv.Value;
+            }
         }
 
         var tgtMap = new Dictionary<string, string>(target.Settings.EnvVars, StringComparer.Ordinal);
         if (targetOverrides is not null)
         {
-            foreach (var kv in targetOverrides) tgtMap[kv.Key] = kv.Value;
+            foreach (var kv in targetOverrides)
+            {
+                tgtMap[kv.Key] = kv.Value;
+            }
         }
 
         var allKeys = srcMap.Keys.Union(tgtMap.Keys, StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal);
@@ -262,10 +274,22 @@ public static class CrossEnvDiffAnalyzer
                            || (hasTgt && SecretReferences.ExtractAllIds(tgtVal).Count > 0);
 
             string status;
-            if (hasSrc && !hasTgt) status = "MissingInTarget";
-            else if (!hasSrc && hasTgt) status = "ExtraInTarget";
-            else if (!string.Equals(srcVal, tgtVal, StringComparison.Ordinal)) status = "Different";
-            else status = "Same";
+            if (hasSrc && !hasTgt)
+            {
+                status = "MissingInTarget";
+            }
+            else if (!hasSrc && hasTgt)
+            {
+                status = "ExtraInTarget";
+            }
+            else if (!string.Equals(srcVal, tgtVal, StringComparison.Ordinal))
+            {
+                status = "Different";
+            }
+            else
+            {
+                status = "Same";
+            }
 
             items.Add(new CrossEnvKeyDiffItem
             {
@@ -293,7 +317,11 @@ public static class CrossEnvDiffAnalyzer
 
     private static string MaskIfSensitive(string value, bool isSensitive)
     {
-        if (SecretReferences.TryExtractSingleId(value, out _)) return value; // Safe reference placeholder
+        if (SecretReferences.TryExtractSingleId(value, out _))
+        {
+            return value; // Safe reference placeholder
+        }
+
         return isSensitive ? "••••••••" : value;
     }
 }
@@ -302,10 +330,10 @@ public static class DriftAnalyzer
 {
     public static DriftReport Analyze(
         EnvironmentDefinition env,
-        ReleaseRecord? recordedRelease,
+        ReleaseRecord recordedRelease,
         IReadOnlyList<ContainerStatus> liveContainers,
         IReadOnlyDictionary<string, string> liveConfigHashes,
-        IReadOnlyList<TimerStatus>? timerStatuses = null)
+        IReadOnlyList<TimerStatus> timerStatuses = null)
     {
         var items = new List<DriftItem>();
 
@@ -432,16 +460,28 @@ public static class SettingsSchemaValidator
     public static IReadOnlyList<string> ValidateEnvironment(
         Workspace workspace,
         EnvironmentDefinition env,
-        Func<string, bool>? secretExists = null)
+        Func<string, bool> secretExists = null)
     {
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(env.Id)) errors.Add("Environment Id is required.");
+        if (string.IsNullOrWhiteSpace(env.Id))
+        {
+            errors.Add("Environment Id is required.");
+        }
+
         if (string.IsNullOrWhiteSpace(env.DeployPath) || !env.DeployPath.StartsWith('/'))
+        {
             errors.Add("DeployPath must be an absolute Unix path.");
+        }
+
         if (string.IsNullOrWhiteSpace(env.ComposeProject))
+        {
             errors.Add("ComposeProject is required.");
+        }
+
         if (workspace.FindServer(env.ServerId) is null)
+        {
             errors.Add($"Server '{env.ServerId}' does not exist in workspace.");
+        }
 
         var app = workspace.FindApp(env.AppId);
         if (app is null)
@@ -458,7 +498,10 @@ public static class SettingsSchemaValidator
                     errors.Add($"Required setting '{key}' is missing.");
                     continue;
                 }
-                if (!hasValue) continue;
+                if (!hasValue)
+                {
+                    continue;
+                }
 
                 switch (field.Type.ToLowerInvariant())
                 {
@@ -481,11 +524,22 @@ public static class SettingsSchemaValidator
         if (secretExists is not null)
         {
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var id in SecretReferences.ExtractAllIds(env.GhcrTokenSecretRef)) referenced.Add(id);
-            foreach (var id in SecretReferences.ExtractAllIds(env.GitHubTokenSecretRef)) referenced.Add(id);
+            foreach (var id in SecretReferences.ExtractAllIds(env.GhcrTokenSecretRef))
+            {
+                referenced.Add(id);
+            }
+
+            foreach (var id in SecretReferences.ExtractAllIds(env.GitHubTokenSecretRef))
+            {
+                referenced.Add(id);
+            }
+
             foreach (var kv in env.Settings.EnvVars)
             {
-                foreach (var id in SecretReferences.ExtractAllIds(kv.Value)) referenced.Add(id);
+                foreach (var id in SecretReferences.ExtractAllIds(kv.Value))
+                {
+                    referenced.Add(id);
+                }
             }
 
             foreach (var secretId in referenced)
@@ -500,7 +554,7 @@ public static class SettingsSchemaValidator
         return errors;
     }
 
-    public static bool TryValidateComposeYaml(string yamlContent, out string? error)
+    public static bool TryValidateComposeYaml(string yamlContent, out string error)
     {
         error = null;
         try
@@ -537,7 +591,11 @@ public static class SettingsSchemaValidator
         {
             if (state.TryGetValue(app.Id, out var st))
             {
-                if (st == 1) throw new InvalidOperationException($"Cyclic app dependency detected involving '{app.Id}'.");
+                if (st == 1)
+                {
+                    throw new InvalidOperationException($"Cyclic app dependency detected involving '{app.Id}'.");
+                }
+
                 return;
             }
 
@@ -553,7 +611,11 @@ public static class SettingsSchemaValidator
             ordered.Add(app);
         }
 
-        foreach (var app in apps) Visit(app);
+        foreach (var app in apps)
+        {
+            Visit(app);
+        }
+
         return ordered;
     }
 }
