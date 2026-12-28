@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{DynamicResource NavStatus}" Style="{StaticResource H1Style}"/>
-        <TextBlock Text="One page for all apps: each row is an app, each rectangular box is a status category (Backend, Health, Certificate, Database, Server, Drift, Maintenance). Hover a box for details." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+        <TextBlock Text="One page for all apps: each row is an app, each rectangular box is a status category (Health, Certificate, Server, Drift, Maintenance). Hover a box for details." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
 
         <WrapPanel Margin="0,0,0,6">
             <Button Content="Refresh Status Matrix" Command="{Binding Main.RefreshStatusMatrixCommand}" Style="{StaticResource PrimaryButton}"/>

@@ -31,7 +31,7 @@ public sealed class AppStatusRow
 
 public sealed partial class MainViewModel
 {
-    private static readonly string[] MatrixCategories = ["Backend", "Health", "Certificate", "Database", "Server", "Drift", "Maintenance"];
+    private static readonly string[] MatrixCategories = ["Health", "Certificate", "Server", "Drift", "Maintenance"];
 
     [ObservableProperty]
     private string _matrixSummaryText = "Matrix not refreshed yet. Click 'Refresh Status Matrix' to inspect all apps.";
@@ -113,10 +113,8 @@ public sealed partial class MainViewModel
                     continue;
                 }
 
-                row.Cells.Add(await BuildBackendCellAsync(ws, appEnvs, ct).ConfigureAwait(true));
                 row.Cells.Add(await BuildHealthCellAsync(appEnvs, ct).ConfigureAwait(true));
                 row.Cells.Add(BuildCertificateCell(appEnvs, certs));
-                row.Cells.Add(await BuildDatabaseCellAsync(ws, appEnvs, ct).ConfigureAwait(true));
                 row.Cells.Add(BuildServerCell(appEnvs, metricsByServer));
                 row.Cells.Add(await BuildDriftCellAsync(ws, appEnvs, ct).ConfigureAwait(true));
                 row.Cells.Add(BuildMaintenanceCell(appEnvs));
@@ -128,65 +126,6 @@ public sealed partial class MainViewModel
             MatrixSummaryText = $"Updated {DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} UTC Â· {AppStatusRows.Count} app(s) Â· {ws.Environments.Count} environment(s) Â· {certs.Count} certificate(s) scanned Â· {criticalCerts} critical.";
             return MatrixSummaryText;
         }).ConfigureAwait(true);
-    }
-
-    private async Task<StatusCell> BuildBackendCellAsync(Workspace ws, List<EnvironmentDefinition> appEnvs, CancellationToken ct)
-    {
-        var severity = "neutral";
-        var texts = new List<string>();
-        var details = new List<string>();
-
-        foreach (var env in appEnvs)
-        {
-            try
-            {
-                var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
-                var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
-                var statuses = await _runtime.ComposeExecutor.GetStatusAsync(session, env, ct).ConfigureAwait(true);
-                if (statuses.Count == 0)
-                {
-                    severity = Worst(severity, "warn");
-                    texts.Add($"{env.Name}: 0 up");
-                    details.Add($"{env.Name}: docker compose ps returned no containers");
-                    continue;
-                }
-
-                var bad = statuses.Count(c =>
-                    c.IsExit137 ||
-                    string.Equals(c.Health, "unhealthy", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(c.State, "exited", StringComparison.OrdinalIgnoreCase) ||
-                    c.RestartCount >= 5);
-                var running = statuses.Count(c =>
-                    string.Equals(c.State, "running", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(c.Health, "unhealthy", StringComparison.OrdinalIgnoreCase));
-
-                texts.Add($"{env.Name}: {running}/{statuses.Count} up");
-                if (bad > 0)
-                {
-                    severity = Worst(severity, "error");
-                    details.Add($"{env.Name}: {bad} failing/OOM/unhealthy container(s)");
-                }
-                else
-                {
-                    severity = Worst(severity, "ok");
-                    details.Add($"{env.Name}: all {statuses.Count} running/healthy");
-                }
-            }
-            catch (Exception ex)
-            {
-                severity = Worst(severity, "error");
-                texts.Add($"{env.Name}: error");
-                details.Add($"{env.Name}: {_runtime.Redactor.Redact(ex.Message)}");
-            }
-        }
-
-        return new StatusCell
-        {
-            Category = "Backend",
-            Severity = severity,
-            StatusText = string.Join(" | ", texts),
-            Detail = string.Join("; ", details)
-        };
     }
 
     private async Task<StatusCell> BuildHealthCellAsync(List<EnvironmentDefinition> appEnvs, CancellationToken ct)
@@ -275,61 +214,6 @@ public sealed partial class MainViewModel
             Severity = severity,
             StatusText = texts.Count == 0 ? "No domains" : string.Join(" | ", texts),
             Detail = details.Count == 0 ? "No domains configured" : string.Join("; ", details)
-        };
-    }
-
-    private async Task<StatusCell> BuildDatabaseCellAsync(Workspace ws, List<EnvironmentDefinition> appEnvs, CancellationToken ct)
-    {
-        var severity = "neutral";
-        var texts = new List<string>();
-        var details = new List<string>();
-
-        foreach (var env in appEnvs)
-        {
-            if (env.BackupPolicy.Databases.Count == 0 || string.IsNullOrWhiteSpace(env.BackupPolicy.PostgresContainer))
-            {
-                details.Add($"{env.Name}: no Postgres database configured");
-                continue;
-            }
-
-            try
-            {
-                var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
-                var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
-                var res = await session.RunAsync(new RemoteCommand
-                {
-                    Executable = "docker",
-                    Arguments = ["exec", env.BackupPolicy.PostgresContainer, "pg_isready", "-U", env.BackupPolicy.PostgresAdminUser],
-                    Timeout = TimeSpan.FromSeconds(10)
-                }, null, ct).ConfigureAwait(true);
-
-                if (res.Succeeded)
-                {
-                    severity = Worst(severity, "ok");
-                    texts.Add($"{env.Name}: ready");
-                    details.Add($"{env.Name}: {string.Join(", ", env.BackupPolicy.Databases)}");
-                }
-                else
-                {
-                    severity = Worst(severity, "error");
-                    texts.Add($"{env.Name}: down");
-                    details.Add($"{env.Name}: {_runtime.Redactor.Redact(res.StdErr.Trim())}");
-                }
-            }
-            catch (Exception ex)
-            {
-                severity = Worst(severity, "error");
-                texts.Add($"{env.Name}: error");
-                details.Add($"{env.Name}: {_runtime.Redactor.Redact(ex.Message)}");
-            }
-        }
-
-        return new StatusCell
-        {
-            Category = "Database",
-            Severity = severity,
-            StatusText = texts.Count == 0 ? "n/a" : string.Join(" | ", texts),
-            Detail = details.Count == 0 ? "No PostgreSQL databases configured" : string.Join("; ", details)
         };
     }
 
