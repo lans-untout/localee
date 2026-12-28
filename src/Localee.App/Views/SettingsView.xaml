@@ -21,7 +21,6 @@
                     </ComboBox>
                     <TextBlock Text="Idle Lock (minutes, 0=off):" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
                     <TextBox Text="{Binding Main.SettingsIdleLockMinutes}" Width="70"/>
-                    <CheckBox Content="Minimize to tray" IsChecked="{Binding Main.SettingsMinimizeToTray}"/>
                     <CheckBox Content="Windows Toasts" IsChecked="{Binding Main.SettingsEnableToasts}"/>
                 </WrapPanel>
                 <WrapPanel>

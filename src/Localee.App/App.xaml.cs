@@ -49,11 +49,7 @@ public partial class App : System.Windows.Application
                 },
                 onExitRequested: () =>
                 {
-                    Dispatcher.Invoke(() =>
-                    {
-                        _mainWindow.ForceClose = true;
-                        _mainWindow.Close();
-                    });
+                    Dispatcher.Invoke(() => _mainWindow.Close());
                 },
                 onHealthTickAsync: _viewModel.ScheduledHealthTickAsync,
                 onCertTickAsync: _viewModel.ScheduledCertTickAsync,

@@ -133,9 +133,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int _settingsIdleLockMinutes = 15;
 
     [ObservableProperty]
-    private bool _settingsMinimizeToTray = true;
-
-    [ObservableProperty]
     private bool _settingsEnableToasts = true;
 
     [ObservableProperty]
@@ -460,7 +457,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SettingsLanguage = string.IsNullOrWhiteSpace(s.Language) ? "en" : s.Language;
         SettingsTheme = string.IsNullOrWhiteSpace(s.Theme) ? "Dark" : s.Theme;
         SettingsIdleLockMinutes = s.IdleLockMinutes;
-        SettingsMinimizeToTray = s.MinimizeToTray;
         SettingsEnableToasts = s.EnableWindowsToasts;
         SettingsCertWarnDays = s.CertWarnDays;
         SettingsCertCriticalDays = s.CertCriticalDays;

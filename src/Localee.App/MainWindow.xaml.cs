@@ -16,8 +16,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _idleTimer;
     private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
 
-    public bool ForceClose { get; set; }
-
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
@@ -141,15 +139,6 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        var minimizeToTray = _viewModel.AppSettings?.MinimizeToTray ?? false;
-        if (!ForceClose && minimizeToTray)
-        {
-            e.Cancel = true;
-            Hide();
-            _viewModel.Runtime.Notifications.Notify(Core.Models.NotificationSeverity.Info, "Localee Minimized", "Running in the system tray with scheduled checks active.");
-            return;
-        }
-
         _idleTimer.Stop();
         _viewModel.LiveLog.CollectionChanged -= OnLiveLogChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;

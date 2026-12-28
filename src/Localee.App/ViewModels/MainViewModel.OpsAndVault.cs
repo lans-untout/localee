@@ -481,7 +481,6 @@ public sealed partial class MainViewModel
                 Language = SettingsLanguage,
                 Theme = SettingsTheme,
                 IdleLockMinutes = Math.Max(0, SettingsIdleLockMinutes),
-                MinimizeToTray = SettingsMinimizeToTray,
                 EnableWindowsToasts = SettingsEnableToasts,
                 CertWarnDays = Math.Max(1, SettingsCertWarnDays),
                 CertCriticalDays = Math.Max(0, SettingsCertCriticalDays),
