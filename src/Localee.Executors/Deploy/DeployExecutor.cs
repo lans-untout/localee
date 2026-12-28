@@ -1,0 +1,627 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Localee.Core.Abstractions;
+using Localee.Core.Diff;
+using Localee.Core.Models;
+using Localee.Core.Pipeline;
+using Localee.Core.Security;
+using Localee.Core.Shell;
+using Localee.Executors.Docker;
+using Localee.Store;
+
+namespace Localee.Executors.Deploy;
+
+public sealed class DeployExecutor : IDeployExecutor
+{
+    private readonly ISshExecutor _sshExecutor;
+    private readonly ISecretVault _vault;
+    private readonly IRedactor _redactor;
+    private readonly IRunStore _runStore;
+    private readonly IWorkspaceStore _workspaceStore;
+    private readonly IRemoteLockManager _lockManager;
+    private readonly IDockerComposeExecutor _compose;
+    private readonly IConfigManager _configManager;
+    private readonly IRegistryClient _registry;
+    private readonly IReleaseNotesClient _releaseNotes;
+    private readonly IDnsProbe _dnsProbe;
+    private readonly IHttpProbe _httpProbe;
+    private readonly IBackupManager _backupManager;
+
+    public DeployExecutor(
+        ISshExecutor sshExecutor,
+        ISecretVault vault,
+        IRedactor redactor,
+        IRunStore runStore,
+        IWorkspaceStore workspaceStore,
+        IRemoteLockManager lockManager,
+        IDockerComposeExecutor compose,
+        IConfigManager configManager,
+        IRegistryClient registry,
+        IReleaseNotesClient releaseNotes,
+        IDnsProbe dnsProbe,
+        IHttpProbe httpProbe,
+        IBackupManager backupManager = null)
+    {
+        _sshExecutor = sshExecutor;
+        _vault = vault;
+        _redactor = redactor;
+        _runStore = runStore;
+        _workspaceStore = workspaceStore;
+        _lockManager = lockManager;
+        _compose = compose;
+        _configManager = configManager;
+        _registry = registry;
+        _releaseNotes = releaseNotes;
+        _dnsProbe = dnsProbe;
+        _httpProbe = httpProbe;
+        _backupManager = backupManager;
+    }
+
+    public async Task<PreflightReport> RunPreflightAsync(Workspace workspace, EnvironmentDefinition env, CancellationToken ct = default)
+    {
+        var report = new PreflightReport();
+        var server = workspace.FindServer(env.ServerId);
+        if (server is null)
+        {
+            report.Checks.Add(new PreflightCheckResult
+            {
+                CheckId = "server",
+                Name = "Server inventory",
+                Status = PreflightStatus.Fail,
+                Message = $"Server '{env.ServerId}' not found."
+            });
+            return report;
+        }
+
+        // 1. Settings & secrets validation
+        var secretIds = _vault.IsUnlocked
+            ? (await _vault.ListMetadataAsync(ct).ConfigureAwait(false)).Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var validationErrors = SettingsSchemaValidator.ValidateEnvironment(
+            workspace,
+            env,
+            _vault.IsUnlocked ? id => secretIds.Contains(id) : null);
+
+        report.Checks.Add(new PreflightCheckResult
+        {
+            CheckId = "settings",
+            Name = "Settings & secret references",
+            Status = validationErrors.Count == 0 ? PreflightStatus.Pass : PreflightStatus.Fail,
+            Message = validationErrors.Count == 0 ? "All settings and secret references valid." : string.Join("; ", validationErrors)
+        });
+
+        // 2. SSH + host-key connectivity
+        var (ok, msg, _, _) = await _sshExecutor.TestConnectionAsync(workspace, server, ct).ConfigureAwait(false);
+        report.Checks.Add(new PreflightCheckResult
+        {
+            CheckId = "ssh",
+            Name = "SSH & pinned host key",
+            Status = ok ? PreflightStatus.Pass : PreflightStatus.Fail,
+            Message = msg
+        });
+
+        if (!ok)
+        {
+            return report;
+        }
+
+        var session = await _sshExecutor.GetSessionAsync(workspace, server, ct).ConfigureAwait(false);
+
+        // 3. Disk & memory
+        var diskRes = await session.RunAsync(new RemoteCommand
+        {
+            RawScript = $"df -Pm {PosixShell.Quote(env.DeployPath)} 2>/dev/null || df -Pm / | tail -n 1",
+            Timeout = TimeSpan.FromSeconds(15)
+        }, null, ct).ConfigureAwait(false);
+        var freeDiskMb = ParseAvailableMbFromDf(diskRes.StdOut);
+        report.Checks.Add(new PreflightCheckResult
+        {
+            CheckId = "disk",
+            Name = "Remote disk space",
+            Status = freeDiskMb < 0 ? PreflightStatus.Warning : (freeDiskMb >= env.Settings.MinFreeDiskMb ? PreflightStatus.Pass : PreflightStatus.Fail),
+            Message = freeDiskMb < 0 ? "Could not determine free disk space." : $"{freeDiskMb} MB available (min {env.Settings.MinFreeDiskMb} MB)."
+        });
+
+        var memRes = await session.RunAsync(new RemoteCommand
+        {
+            RawScript = "free -m | awk '/^Mem:/ {print $7}'",
+            Timeout = TimeSpan.FromSeconds(15)
+        }, null, ct).ConfigureAwait(false);
+        var parsedMem = int.TryParse(memRes.StdOut.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var freeMemMb);
+        report.Checks.Add(new PreflightCheckResult
+        {
+            CheckId = "memory",
+            Name = "Remote available memory",
+            Status = !parsedMem ? PreflightStatus.Warning : (freeMemMb >= env.Settings.MinFreeMemoryMb ? PreflightStatus.Pass : PreflightStatus.Warning),
+            Message = !parsedMem ? "Could not parse free memory." : $"{freeMemMb} MB available (min {env.Settings.MinFreeMemoryMb} MB)."
+        });
+
+        // 4. Remote path & env file
+        var envFullPath = PosixShell.CombineUnixPath(env.DeployPath, env.EnvFile);
+        var envExists = await session.FileExistsAsync(envFullPath, ct).ConfigureAwait(false);
+        report.Checks.Add(new PreflightCheckResult
+        {
+            CheckId = "env-file",
+            Name = "Remote env file",
+            Status = envExists ? PreflightStatus.Pass : PreflightStatus.Fail,
+            Message = envExists ? $"Found {envFullPath}." : $"Missing {envFullPath}."
+        });
+
+        // 5. DB reachability (if configured)
+        if (!string.IsNullOrWhiteSpace(env.BackupPolicy.PostgresContainer) && env.BackupPolicy.Databases.Count > 0)
+        {
+            var pgRes = await session.RunAsync(new RemoteCommand
+            {
+                Executable = "docker",
+                Arguments = ["exec", env.BackupPolicy.PostgresContainer, "pg_isready", "-U", env.BackupPolicy.PostgresAdminUser],
+                Timeout = TimeSpan.FromSeconds(15)
+            }, null, ct).ConfigureAwait(false);
+            report.Checks.Add(new PreflightCheckResult
+            {
+                CheckId = "postgres",
+                Name = "Shared Postgres reachability",
+                Status = pgRes.Succeeded ? PreflightStatus.Pass : PreflightStatus.Fail,
+                Message = pgRes.Succeeded ? "Postgres accepting connections." : $"Postgres check failed: {pgRes.StdErr.Trim()}"
+            });
+        }
+
+        // 6. DNS preflight
+        if (env.Settings.CheckDnsInPreflight && env.Domains.Count > 0)
+        {
+            foreach (var domain in env.Domains)
+            {
+                var dns = await _dnsProbe.CheckAsync(domain, server.Host, env.Settings.CheckMxSpfDkim, ct).ConfigureAwait(false);
+                report.Checks.Add(new PreflightCheckResult
+                {
+                    CheckId = $"dns:{domain}",
+                    Name = $"DNS ({domain})",
+                    Status = dns.PointsToExpectedIp ? PreflightStatus.Pass : PreflightStatus.Warning,
+                    Message = dns.Summary
+                });
+            }
+        }
+
+        return report;
+    }
+
+    public async Task<PipelineResult> DeployAsync(
+        Workspace workspace,
+        EnvironmentDefinition env,
+        string targetTag,
+        ExecutionMode mode,
+        bool skipBackup = false,
+        IRunEventSink liveSink = null,
+        CancellationToken ct = default)
+    {
+        var app = workspace.FindApp(env.AppId) ?? new AppDefinition { Id = env.AppId, Name = env.AppId };
+        var server = workspace.FindServer(env.ServerId)
+            ?? throw new InvalidOperationException($"Server '{env.ServerId}' not found.");
+
+        await _vault.PopulateRedactorAsync(_redactor, ct).ConfigureAwait(false);
+        var session = await _sshExecutor.GetSessionAsync(workspace, server, ct).ConfigureAwait(false);
+
+        var run = new RunRecord
+        {
+            Action = "deploy",
+            AppId = env.AppId,
+            EnvironmentId = env.Id,
+            ServerId = env.ServerId,
+            DryRun = mode == ExecutionMode.DryRun,
+            TargetTag = targetTag,
+            PreviousTag = env.CurrentRelease?.Tag,
+            RollbackHint = env.CurrentRelease is not null ? $"Rollback to tag '{env.CurrentRelease.Tag}'" : null
+        };
+        await _runStore.SaveRunHeaderAsync(run, ct).ConfigureAwait(false);
+
+        var sink = liveSink is not null
+            ? (IRunEventSink)new CompositeRunEventSink(new StoreRunEventSink(_runStore), liveSink)
+            : new StoreRunEventSink(_runStore);
+
+        var steps = new List<IPipelineStep>();
+
+        // 1. Pre-deploy backup
+        if (!skipBackup && env.BackupPolicy.PreDeployBackupEnabled && _backupManager is not null && env.BackupPolicy.Databases.Count > 0)
+        {
+            steps.Add(new ActionStep("backup", "Pre-deploy Postgres backup", true, TimeSpan.FromMinutes(10),
+                _ => new StepPlan("backup", "Pre-deploy Postgres backup", true, $"Dump databases [{string.Join(", ", env.BackupPolicy.Databases)}]", ["pg_dump -Fc <db>"]),
+                async (ctx, token) =>
+                {
+                    var backupRes = await _backupManager.RunBackupAsync(ctx.Workspace, ctx.Environment, "postgres", ExecutionMode.Execute, liveSink, token).ConfigureAwait(false);
+                    return backupRes.Succeeded
+                        ? StepResult.Ok("backup", "Pre-deploy database backup completed.")
+                        : StepResult.Fail("backup", $"Pre-deploy backup failed: {backupRes.Run.Summary}");
+                }));
+        }
+
+        // 2. GHCR read-only login (token via stdin, never argv)
+        if (!string.IsNullOrWhiteSpace(env.GhcrTokenSecretRef))
+        {
+            steps.Add(new ActionStep("ghcr-login", "GHCR registry login", false, TimeSpan.FromSeconds(30),
+                _ => new StepPlan("ghcr-login", "GHCR registry login", false, "Authenticate docker to ghcr.io via stdin token", ["docker login ghcr.io -u token --password-stdin"]),
+                async (ctx, token) =>
+                {
+                    var ghcrToken = await ResolveSecretRefAsync(env.GhcrTokenSecretRef, token).ConfigureAwait(false);
+                    if (string.IsNullOrEmpty(ghcrToken))
+                    {
+                        return StepResult.Fail("ghcr-login", $"GHCR token secret '{env.GhcrTokenSecretRef}' not found in vault.", ErrorCategory.Auth);
+                    }
+
+                    ctx.Redactor.RegisterSecret("GHCR_TOKEN", ghcrToken);
+                    var loginRes = await ctx.Ssh.RunAsync(new RemoteCommand
+                    {
+                        Executable = "docker",
+                        Arguments = ["login", "ghcr.io", "-u", "token", "--password-stdin"],
+                        StdinBytes = Encoding.UTF8.GetBytes(ghcrToken + "\n"),
+                        Timeout = TimeSpan.FromSeconds(30)
+                    }, ctx.CreateStepProgress("ghcr-login"), token).ConfigureAwait(false);
+
+                    return loginRes.Succeeded
+                        ? StepResult.Ok("ghcr-login", "Authenticated to ghcr.io.")
+                        : StepResult.Fail("ghcr-login", $"GHCR login failed: {loginRes.StdErr}", ErrorCategory.Auth);
+                }));
+        }
+
+        // 3. Docker compose pull
+        var composePullArgs = DockerComposeExecutor.BuildComposeBaseArgs(env);
+        composePullArgs.Add("pull");
+        steps.Add(new ActionStep("pull", $"Pull images ({targetTag})", true, TimeSpan.FromMinutes(10),
+            _ => new StepPlan("pull", $"Pull images ({targetTag})", true, $"Pull images for tag {targetTag}", [PosixShell.FormatCommand("docker", composePullArgs)]),
+            async (ctx, token) =>
+            {
+                var res = await ctx.Ssh.RunAsync(new RemoteCommand
+                {
+                    Executable = "docker",
+                    Arguments = composePullArgs,
+                    WorkingDirectory = env.DeployPath,
+                    TempEnvSecrets = new Dictionary<string, string> { ["IMAGE_TAG"] = targetTag },
+                    Timeout = TimeSpan.FromMinutes(10)
+                }, ctx.CreateStepProgress("pull"), token).ConfigureAwait(false);
+                return res.Succeeded ? StepResult.Ok("pull", "Images pulled.") : StepResult.Fail("pull", $"Pull failed: {res.StdErr}");
+            }));
+
+        // 4. Docker compose up -d --remove-orphans
+        var composeUpArgs = DockerComposeExecutor.BuildComposeBaseArgs(env);
+        composeUpArgs.Add("up");
+        composeUpArgs.Add("-d");
+        composeUpArgs.Add("--remove-orphans");
+        steps.Add(new ActionStep("up", "Start/update containers", true, TimeSpan.FromMinutes(5),
+            _ => new StepPlan("up", "Start/update containers", true, "Bring compose stack up with updated images", [PosixShell.FormatCommand("docker", composeUpArgs)]),
+            async (ctx, token) =>
+            {
+                var res = await ctx.Ssh.RunAsync(new RemoteCommand
+                {
+                    Executable = "docker",
+                    Arguments = composeUpArgs,
+                    WorkingDirectory = env.DeployPath,
+                    TempEnvSecrets = new Dictionary<string, string> { ["IMAGE_TAG"] = targetTag },
+                    Timeout = TimeSpan.FromMinutes(5)
+                }, ctx.CreateStepProgress("up"), token).ConfigureAwait(false);
+                return res.Succeeded ? StepResult.Ok("up", "Stack updated.") : StepResult.Fail("up", $"Compose up failed: {res.StdErr}");
+            }));
+
+        // 5. Wait healthy
+        steps.Add(new ActionStep("wait-healthy", "Wait for containers healthy", false, TimeSpan.FromMinutes(3),
+            _ => new StepPlan("wait-healthy", "Wait for containers healthy", false, "Poll container state/health until healthy", ["docker compose ps / docker inspect"]),
+            async (ctx, token) =>
+            {
+                var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
+                while (DateTimeOffset.UtcNow < deadline)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var statuses = await _compose.GetStatusAsync(ctx.Ssh, ctx.Environment, token).ConfigureAwait(false);
+                    var oom = statuses.FirstOrDefault(c => c.IsExit137);
+                    if (oom is not null)
+                    {
+                        return StepResult.Fail("wait-healthy", $"Container '{oom.Name}' was OOMKilled (exit 137).");
+                    }
+
+                    var unhealthy = statuses.FirstOrDefault(c => string.Equals(c.Health, "unhealthy", StringComparison.OrdinalIgnoreCase));
+                    if (unhealthy is not null)
+                    {
+                        return StepResult.Fail("wait-healthy", $"Container '{unhealthy.Name}' reported unhealthy.");
+                    }
+
+                    var allReady = statuses.Count > 0 && statuses.All(c =>
+                        string.Equals(c.State, "running", StringComparison.OrdinalIgnoreCase) &&
+                        (string.IsNullOrEmpty(c.Health) || string.Equals(c.Health, "healthy", StringComparison.OrdinalIgnoreCase)));
+
+                    if (allReady)
+                    {
+                        ctx.Bag["liveContainers"] = statuses;
+                        return StepResult.Ok("wait-healthy", $"All {statuses.Count} containers running/healthy.");
+                    }
+
+                    await Task.Delay(TimeSpan.FromSeconds(3), token).ConfigureAwait(false);
+                }
+
+                return StepResult.Fail("wait-healthy", "Timed out waiting for containers to become healthy.", ErrorCategory.Timeout);
+            }));
+
+        // 6. Smoke checks
+        if (env.SmokeChecks.Count > 0 || env.HealthUrls.Count > 0)
+        {
+            steps.Add(new ActionStep("smoke", "HTTP smoke checks", false, TimeSpan.FromMinutes(2),
+                _ =>
+                {
+                    var urls = env.SmokeChecks.Select(s => s.Url).Concat(env.HealthUrls).Distinct().ToList();
+                    return new StepPlan("smoke", "HTTP smoke checks", false, $"Verify {urls.Count} HTTP endpoints", [.. urls.Select(u => $"GET {u}")]);
+                },
+                async (ctx, token) =>
+                {
+                    foreach (var check in env.SmokeChecks)
+                    {
+                        var res = await _httpProbe.ProbeAsync(check.Url, check.ExpectedStatus, check.ExpectedBodyContains, TimeSpan.FromSeconds(check.TimeoutSeconds), token).ConfigureAwait(false);
+                        await ctx.EmitLineAsync("smoke", $"GET {check.Url} -> HTTP {res.StatusCode} ({res.LatencyMs}ms)", !res.Success, token).ConfigureAwait(false);
+                        if (!res.Success)
+                        {
+                            return StepResult.Fail("smoke", $"Smoke check failed for {check.Url}: {res.Error}");
+                        }
+                    }
+
+                    foreach (var url in env.HealthUrls)
+                    {
+                        var res = await _httpProbe.ProbeAsync(url, 200, null, TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+                        await ctx.EmitLineAsync("smoke", $"GET {url} -> HTTP {res.StatusCode} ({res.LatencyMs}ms)", !res.Success, token).ConfigureAwait(false);
+                        if (!res.Success)
+                        {
+                            return StepResult.Fail("smoke", $"Health URL failed for {url}: {res.Error}");
+                        }
+                    }
+
+                    return StepResult.Ok("smoke", "All smoke/health checks passed.");
+                }));
+        }
+
+        // 7. Custom app steps
+        foreach (var custom in app.CustomSteps)
+        {
+            steps.Add(new ActionStep($"custom:{custom.Id}", custom.Name, custom.Mutating, TimeSpan.FromSeconds(Math.Max(10, custom.TimeoutSeconds)),
+                _ => new StepPlan($"custom:{custom.Id}", custom.Name, custom.Mutating, $"Custom step ({custom.Phase})", [custom.Command]),
+                async (ctx, token) =>
+                {
+                    var res = await ctx.Ssh.RunAsync(new RemoteCommand
+                    {
+                        RawScript = custom.Command,
+                        WorkingDirectory = env.DeployPath,
+                        Timeout = TimeSpan.FromSeconds(Math.Max(10, custom.TimeoutSeconds))
+                    }, ctx.CreateStepProgress($"custom:{custom.Id}"), token).ConfigureAwait(false);
+                    return res.Succeeded ? StepResult.Ok($"custom:{custom.Id}", "Completed.") : StepResult.Fail($"custom:{custom.Id}", res.StdErr);
+                }));
+        }
+
+        // 8. Record release.json + prune
+        steps.Add(new ActionStep("record-release", "Record release metadata & prune", true, TimeSpan.FromMinutes(2),
+            _ => new StepPlan("record-release", "Record release metadata & prune", true, $"Write {PosixShell.GetReleasePath(env.DeployPath)} and prune old images", ["write .localee/release.json", "docker image prune -f"]),
+            async (ctx, token) =>
+            {
+                var live = ctx.Bag.TryGetValue("liveContainers", out var obj) && obj is IReadOnlyList<ContainerStatus> list
+                    ? list
+                    : await _compose.GetStatusAsync(ctx.Ssh, ctx.Environment, token).ConfigureAwait(false);
+
+                var digests = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var c in live)
+                {
+                    if (!string.IsNullOrWhiteSpace(c.Service) && !string.IsNullOrWhiteSpace(c.ImageDigest))
+                    {
+                        digests[c.Service] = c.ImageDigest;
+                    }
+                }
+
+                var configHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                await HashIfExistsAsync(ctx.Ssh, PosixShell.CombineUnixPath(env.DeployPath, env.EnvFile), env.EnvFile, configHashes, token).ConfigureAwait(false);
+                await HashIfExistsAsync(ctx.Ssh, PosixShell.CombineUnixPath(env.DeployPath, env.ComposeFile), "compose", configHashes, token).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(env.NginxSitePath))
+                {
+                    await HashIfExistsAsync(ctx.Ssh, env.NginxSitePath, "nginx", configHashes, token).ConfigureAwait(false);
+                }
+
+                var record = new ReleaseRecord
+                {
+                    Tag = targetTag,
+                    Digests = digests,
+                    DeployedAtUtc = DateTimeOffset.UtcNow,
+                    RunId = ctx.Run.RunId,
+                    OperatorHost = Environment.MachineName,
+                    ConfigHashes = configHashes
+                };
+
+                var releaseJson = JsonSerializer.Serialize(record, StoreJson.Indented);
+                await ctx.Ssh.WriteFileAtomicAsync(
+                    PosixShell.GetReleasePath(env.DeployPath),
+                    Encoding.UTF8.GetBytes(releaseJson),
+                    0x1A4,
+                    createRemoteBackup: false,
+                    token).ConfigureAwait(false);
+
+                if (env.CurrentRelease is not null)
+                {
+                    env.ReleaseHistory.Insert(0, env.CurrentRelease);
+                    if (env.ReleaseHistory.Count > 30)
+                    {
+                        env.ReleaseHistory.RemoveAt(env.ReleaseHistory.Count - 1);
+                    }
+                }
+
+                env.CurrentRelease = record;
+                await _workspaceStore.SaveAsync(workspace, ctx.Redactor, token).ConfigureAwait(false);
+                await _compose.PruneImagesAsync(ctx.Ssh, token).ConfigureAwait(false);
+
+                return StepResult.Ok("record-release", $"Recorded release '{targetTag}'.");
+            }));
+
+        var ctxObj = new PipelineContext
+        {
+            Run = run,
+            Workspace = workspace,
+            App = app,
+            Environment = env,
+            Server = server,
+            Mode = mode,
+            Ssh = session,
+            Vault = _vault,
+            Redactor = _redactor,
+            Events = sink
+        };
+
+        var runner = new PipelineRunner(_lockManager);
+        var result = await runner.RunAsync(new PipelineDefinition { ActionName = "deploy", Steps = steps }, ctxObj, ct).ConfigureAwait(false);
+
+        await _runStore.SaveRunHeaderAsync(result.Run, ct).ConfigureAwait(false);
+        await _runStore.AppendAuditAsync(new AuditEntry
+        {
+            Action = mode == ExecutionMode.DryRun ? "DeployDryRun" : "Deploy",
+            AppId = env.AppId,
+            EnvironmentId = env.Id,
+            ServerId = env.ServerId,
+            RunId = result.Run.RunId,
+            Success = result.Succeeded,
+            Details = $"Deploy tag '{targetTag}' ({mode}): {result.Run.Summary}"
+        }, ct).ConfigureAwait(false);
+
+        return result;
+    }
+
+    public async Task<PipelineResult> RollbackAsync(
+        Workspace workspace,
+        EnvironmentDefinition env,
+        string targetTag = null,
+        string configSnapshotId = null,
+        ExecutionMode mode = ExecutionMode.Execute,
+        IRunEventSink liveSink = null,
+        CancellationToken ct = default)
+    {
+        var server = workspace.FindServer(env.ServerId)
+            ?? throw new InvalidOperationException($"Server '{env.ServerId}' not found.");
+        var session = await _sshExecutor.GetSessionAsync(workspace, server, ct).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(configSnapshotId))
+        {
+            await _configManager.RollbackRemoteFileAsync(session, env, configSnapshotId, mode == ExecutionMode.DryRun, ct).ConfigureAwait(false);
+        }
+
+        var rollbackTag = targetTag;
+        if (string.IsNullOrWhiteSpace(rollbackTag))
+        {
+            rollbackTag = env.ReleaseHistory.FirstOrDefault()?.Tag;
+        }
+
+        if (string.IsNullOrWhiteSpace(rollbackTag))
+        {
+            throw new InvalidOperationException($"No previous release tag found in history for '{env.Id}'. Specify targetTag explicitly.");
+        }
+
+        return await DeployAsync(workspace, env, rollbackTag, mode, skipBackup: true, liveSink: liveSink, ct: ct).ConfigureAwait(false);
+    }
+
+    public async Task<(CrossEnvDiffReport ConfigDiff, ReleaseNotesDiff ReleaseNotes, PipelineResult Result)> PromoteAsync(
+        Workspace workspace,
+        EnvironmentDefinition sourceEnv,
+        EnvironmentDefinition targetEnv,
+        ExecutionMode mode,
+        IRunEventSink liveSink = null,
+        CancellationToken ct = default)
+    {
+        var diff = CrossEnvDiffAnalyzer.Compare(sourceEnv, targetEnv);
+        var targetTag = sourceEnv.CurrentRelease?.Tag;
+        if (string.IsNullOrWhiteSpace(targetTag))
+        {
+            throw new InvalidOperationException($"Source environment '{sourceEnv.Id}' has no recorded CurrentRelease to promote.");
+        }
+
+        ReleaseNotesDiff notes = null;
+        var app = workspace.FindApp(targetEnv.AppId);
+        if (app is not null && !string.IsNullOrWhiteSpace(app.GitHubRepo) && !string.IsNullOrWhiteSpace(targetEnv.CurrentRelease?.Tag))
+        {
+            var ghToken = await ResolveSecretRefAsync(targetEnv.GitHubTokenSecretRef ?? targetEnv.GhcrTokenSecretRef, ct).ConfigureAwait(false);
+            notes = await _releaseNotes.CompareAsync(app.GitHubRepo, targetEnv.CurrentRelease.Tag, targetTag, ghToken, ct).ConfigureAwait(false);
+        }
+
+        var result = await DeployAsync(workspace, targetEnv, targetTag, mode, skipBackup: false, liveSink: liveSink, ct: ct).ConfigureAwait(false);
+        return (diff, notes, result);
+    }
+
+    private async Task<string> ResolveSecretRefAsync(string secretRef, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(secretRef) || !_vault.IsUnlocked)
+        {
+            return null;
+        }
+
+        var id = SecretReferences.TryExtractSingleId(secretRef, out var extracted) ? extracted : secretRef;
+        return await _vault.GetSecretAsync(id, false, ct).ConfigureAwait(false);
+    }
+
+    private static async Task HashIfExistsAsync(
+        ISshSession session,
+        string remotePath,
+        string key,
+        Dictionary<string, string> hashes,
+        CancellationToken ct)
+    {
+        if (await session.FileExistsAsync(remotePath, ct).ConfigureAwait(false))
+        {
+            var bytes = await session.ReadFileAsync(remotePath, ct).ConfigureAwait(false);
+            hashes[key] = DotEnvDocument.ComputeSha256(Encoding.UTF8.GetString(bytes));
+        }
+    }
+
+    private static long ParseAvailableMbFromDf(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return -1;
+        }
+
+        var lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var last = lines[^1];
+        var cols = last.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (cols.Length >= 4 && long.TryParse(cols[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb))
+        {
+            return mb;
+        }
+
+        return -1;
+    }
+
+    internal sealed class ActionStep : IPipelineStep
+    {
+        private readonly Func<PipelineContext, StepPlan> _describe;
+        private readonly Func<PipelineContext, CancellationToken, Task<StepResult>> _execute;
+        private readonly Func<PipelineContext, CancellationToken, Task<StepResult>> _compensate;
+
+        public string Id { get; }
+        public string Name { get; }
+        public bool IsMutating { get; }
+        public TimeSpan Timeout { get; }
+
+        public ActionStep(
+            string id,
+            string name,
+            bool isMutating,
+            TimeSpan timeout,
+            Func<PipelineContext, StepPlan> describe,
+            Func<PipelineContext, CancellationToken, Task<StepResult>> execute,
+            Func<PipelineContext, CancellationToken, Task<StepResult>> compensate = null)
+        {
+            Id = id;
+            Name = name;
+            IsMutating = isMutating;
+            Timeout = timeout;
+            _describe = describe;
+            _execute = execute;
+            _compensate = compensate;
+        }
+
+        public Task<StepPlan> DescribeAsync(PipelineContext ctx, CancellationToken ct) => Task.FromResult(_describe(ctx));
+        public Task<StepResult> ExecuteAsync(PipelineContext ctx, CancellationToken ct) => _execute(ctx, ct);
+        public Task<StepResult> CompensateAsync(PipelineContext ctx, CancellationToken ct) =>
+            _compensate is not null ? _compensate(ctx, ct) : Task.FromResult<StepResult>(null);
+    }
+}
