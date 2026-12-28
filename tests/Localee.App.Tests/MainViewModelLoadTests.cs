@@ -29,9 +29,9 @@ public sealed class MainViewModelLoadTests : IDisposable
             ],
             Environments =
             [
-                new EnvironmentDefinition { Id = "app-a@prod", AppId = "app-a", ServerId = "srv-1", DeployPath = "/srv/a", Domains = ["a.example.com"] },
-                new EnvironmentDefinition { Id = "app-b@prod", AppId = "app-b", ServerId = "srv-1", DeployPath = "/srv/b", Domains = ["b.example.com"] },
-                new EnvironmentDefinition { Id = "app-b@staging", AppId = "app-b", ServerId = "srv-1", DeployPath = "/srv/b-stg", Domains = ["staging.b.example.com"] }
+                new EnvironmentDefinition { Id = "app-a@prod", AppId = "app-a", ServerId = "srv-1", Name = "prod", DeployPath = "/srv/a", Domains = ["a.example.com"] },
+                new EnvironmentDefinition { Id = "app-b@prod", AppId = "app-b", ServerId = "srv-1", Name = "prod", DeployPath = "/srv/b", Domains = ["b.example.com"] },
+                new EnvironmentDefinition { Id = "app-b@staging", AppId = "app-b", ServerId = "srv-1", Name = "staging", DeployPath = "/srv/b-stg", Domains = ["staging.b.example.com"] }
             ]
         };
         await wsStore.SaveAsync(ws, null, ct);
@@ -41,10 +41,12 @@ public sealed class MainViewModelLoadTests : IDisposable
         await vm.InitializeAsync();
 
         Assert.Equal(2, vm.Apps.Count);
-        Assert.Equal(3, vm.AppFilters.Count);
-        Assert.Equal(MainViewModel.AllAppsFilterId, vm.SelectedApp.Id);
-        Assert.Equal(3, vm.FilteredEnvironments.Count);
+        Assert.Equal("app-a", vm.SelectedApp.Id);
+        Assert.Single(vm.FilteredEnvironments);
+        Assert.Equal("app-a", vm.FilteredEnvironments[0].AppId);
         Assert.NotNull(vm.SelectedEnvironment);
+        Assert.Equal("app-a@prod", vm.SelectedEnvironment.Id);
+        Assert.Equal("prod", vm.SelectedEnvironment.Name);
         Assert.Contains("2 app(s)", vm.WorkspaceSummaryText, StringComparison.Ordinal);
         Assert.Contains("3 environment(s)", vm.WorkspaceSummaryText, StringComparison.Ordinal);
 
@@ -52,10 +54,9 @@ public sealed class MainViewModelLoadTests : IDisposable
         vm.SelectedApp = vm.Apps[1];
         Assert.Equal(2, vm.FilteredEnvironments.Count);
         Assert.All(vm.FilteredEnvironments, e => Assert.Equal("app-b", e.AppId));
-
-        // Selecting an app with no env then switching back restores all
-        vm.SelectedApp = vm.AppFilters[0];
-        Assert.Equal(3, vm.FilteredEnvironments.Count);
+        Assert.Equal("prod", vm.SelectedEnvironment.Name);
+        Assert.NotEqual("prod", vm.SelectedEnvironment.Id);
+        Assert.Equal("staging", vm.PromoteSourceEnvironment.Name);
     }
 
     [Fact]

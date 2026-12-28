@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -78,7 +78,7 @@ public sealed partial class MainViewModel
                 ServerMetrics.Add(ToMetricRow(srv.Id, metrics));
             }
 
-            // 3. Apps × categories matrix
+            // 3. Apps Ã— categories matrix
             var rowApps = ws.Apps.Count > 0
                 ? ws.Apps.ToList()
                 : ws.Environments
@@ -96,10 +96,10 @@ public sealed partial class MainViewModel
                 {
                     AppId = app.Id,
                     AppName = string.IsNullOrWhiteSpace(app.Name) ? app.Id : app.Name,
-                    EnvironmentsText = appEnvs.Count == 0 ? "No environment" : string.Join(", ", appEnvs.Select(e => e.Id)),
+                    EnvironmentsText = appEnvs.Count == 0 ? "No environment" : string.Join(", ", appEnvs.Select(e => e.Name)),
                     ReleaseText = appEnvs.Count == 0
                         ? string.Empty
-                        : string.Join(" · ", appEnvs.Select(e => $"{e.Name}: {e.CurrentRelease?.Tag ?? "-"}"))
+                        : string.Join(" Â· ", appEnvs.Select(e => $"{e.Name}: {e.CurrentRelease?.Tag ?? "-"}"))
                 };
 
                 if (appEnvs.Count == 0)
@@ -125,7 +125,7 @@ public sealed partial class MainViewModel
 
             RefreshEnvScopedCollections();
             RebuildDashboardRows();
-            MatrixSummaryText = $"Updated {DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} UTC · {AppStatusRows.Count} app(s) · {ws.Environments.Count} environment(s) · {certs.Count} certificate(s) scanned · {criticalCerts} critical.";
+            MatrixSummaryText = $"Updated {DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} UTC Â· {AppStatusRows.Count} app(s) Â· {ws.Environments.Count} environment(s) Â· {certs.Count} certificate(s) scanned Â· {criticalCerts} critical.";
             return MatrixSummaryText;
         }).ConfigureAwait(true);
     }
@@ -147,7 +147,7 @@ public sealed partial class MainViewModel
                 {
                     severity = Worst(severity, "warn");
                     texts.Add($"{env.Name}: 0 up");
-                    details.Add($"{env.Id}: docker compose ps returned no containers");
+                    details.Add($"{env.Name}: docker compose ps returned no containers");
                     continue;
                 }
 
@@ -164,19 +164,19 @@ public sealed partial class MainViewModel
                 if (bad > 0)
                 {
                     severity = Worst(severity, "error");
-                    details.Add($"{env.Id}: {bad} failing/OOM/unhealthy container(s)");
+                    details.Add($"{env.Name}: {bad} failing/OOM/unhealthy container(s)");
                 }
                 else
                 {
                     severity = Worst(severity, "ok");
-                    details.Add($"{env.Id}: all {statuses.Count} running/healthy");
+                    details.Add($"{env.Name}: all {statuses.Count} running/healthy");
                 }
             }
             catch (Exception ex)
             {
                 severity = Worst(severity, "error");
                 texts.Add($"{env.Name}: error");
-                details.Add($"{env.Id}: {_runtime.Redactor.Redact(ex.Message)}");
+                details.Add($"{env.Name}: {_runtime.Redactor.Redact(ex.Message)}");
             }
         }
 
@@ -200,7 +200,7 @@ public sealed partial class MainViewModel
             var results = await ProbeHealthChecksAsync(env, ct).ConfigureAwait(true);
             if (results.Count == 0)
             {
-                details.Add($"{env.Id}: no HealthUrls/SmokeChecks configured");
+                details.Add($"{env.Name}: no HealthUrls/SmokeChecks configured");
                 continue;
             }
 
@@ -215,7 +215,7 @@ public sealed partial class MainViewModel
                 severity = Worst(severity, "error");
                 foreach (var fail in results.Where(r => !r.Success))
                 {
-                    details.Add($"{env.Id}: {fail.Url} -> {fail.Error ?? "HTTP " + fail.StatusCode.ToString(CultureInfo.InvariantCulture)}");
+                    details.Add($"{env.Name}: {fail.Url} -> {fail.Error ?? "HTTP " + fail.StatusCode.ToString(CultureInfo.InvariantCulture)}");
                 }
             }
         }
@@ -247,7 +247,7 @@ public sealed partial class MainViewModel
             {
                 severity = Worst(severity, "error");
                 texts.Add($"{env.Name}: probe failed");
-                details.Add($"{env.Id}: no certificate probe results");
+                details.Add($"{env.Name}: no certificate probe results");
                 continue;
             }
 
@@ -266,7 +266,7 @@ public sealed partial class MainViewModel
             }
 
             texts.Add(minDays <= 0 ? $"{env.Name}: expired" : $"{env.Name}: {minDays.ToString(CultureInfo.InvariantCulture)}d");
-            details.Add($"{env.Id}: {string.Join(", ", envCerts.Select(c => $"{c.Domain}={c.DaysLeft.ToString(CultureInfo.InvariantCulture)}d/{c.State}"))}");
+            details.Add($"{env.Name}: {string.Join(", ", envCerts.Select(c => $"{c.Domain}={c.DaysLeft.ToString(CultureInfo.InvariantCulture)}d/{c.State}"))}");
         }
 
         return new StatusCell
@@ -288,7 +288,7 @@ public sealed partial class MainViewModel
         {
             if (env.BackupPolicy.Databases.Count == 0 || string.IsNullOrWhiteSpace(env.BackupPolicy.PostgresContainer))
             {
-                details.Add($"{env.Id}: no Postgres database configured");
+                details.Add($"{env.Name}: no Postgres database configured");
                 continue;
             }
 
@@ -307,20 +307,20 @@ public sealed partial class MainViewModel
                 {
                     severity = Worst(severity, "ok");
                     texts.Add($"{env.Name}: ready");
-                    details.Add($"{env.Id}: {string.Join(", ", env.BackupPolicy.Databases)}");
+                    details.Add($"{env.Name}: {string.Join(", ", env.BackupPolicy.Databases)}");
                 }
                 else
                 {
                     severity = Worst(severity, "error");
                     texts.Add($"{env.Name}: down");
-                    details.Add($"{env.Id}: {_runtime.Redactor.Redact(res.StdErr.Trim())}");
+                    details.Add($"{env.Name}: {_runtime.Redactor.Redact(res.StdErr.Trim())}");
                 }
             }
             catch (Exception ex)
             {
                 severity = Worst(severity, "error");
                 texts.Add($"{env.Name}: error");
-                details.Add($"{env.Id}: {_runtime.Redactor.Redact(ex.Message)}");
+                details.Add($"{env.Name}: {_runtime.Redactor.Redact(ex.Message)}");
             }
         }
 
@@ -366,7 +366,7 @@ public sealed partial class MainViewModel
             }
 
             severity = Worst(severity, envSev);
-            texts.Add($"{env.ServerId}: disk {disk.ToString("F0", CultureInfo.InvariantCulture)}% · mem {mem.ToString("F0", CultureInfo.InvariantCulture)}%");
+            texts.Add($"{env.ServerId}: disk {disk.ToString("F0", CultureInfo.InvariantCulture)}% Â· mem {mem.ToString("F0", CultureInfo.InvariantCulture)}%");
             details.Add($"{env.ServerId}: CPU {metrics.CpuPercent.ToString("F1", CultureInfo.InvariantCulture)}%, disk {metrics.DiskUsedGb}/{metrics.DiskTotalGb} GB, mem {metrics.MemoryUsedMb}/{metrics.MemoryTotalMb} MB, uptime {metrics.Uptime}");
         }
 
@@ -395,20 +395,20 @@ public sealed partial class MainViewModel
                 {
                     severity = Worst(severity, "warn");
                     texts.Add($"{env.Name}: {report.Items.Count} drift");
-                    details.Add($"{env.Id}: {string.Join(", ", report.Items.Select(i => $"{i.Category}/{i.Subject}").Take(4))}");
+                    details.Add($"{env.Name}: {string.Join(", ", report.Items.Select(i => $"{i.Category}/{i.Subject}").Take(4))}");
                 }
                 else
                 {
                     severity = Worst(severity, "ok");
                     texts.Add($"{env.Name}: clean");
-                    details.Add($"{env.Id}: no drift detected");
+                    details.Add($"{env.Name}: no drift detected");
                 }
             }
             catch (Exception ex)
             {
                 severity = Worst(severity, "warn");
                 texts.Add($"{env.Name}: check failed");
-                details.Add($"{env.Id}: {_runtime.Redactor.Redact(ex.Message)}");
+                details.Add($"{env.Name}: {_runtime.Redactor.Redact(ex.Message)}");
             }
         }
 
@@ -440,7 +440,7 @@ public sealed partial class MainViewModel
             Category = "Maintenance",
             Severity = "warn",
             StatusText = "ON",
-            Detail = "Maintenance 503 enabled for: " + string.Join(", ", enabled.Select(e => e.Id))
+            Detail = "Maintenance 503 enabled for: " + string.Join(", ", enabled.Select(e => e.Name))
         };
     }
 

@@ -25,11 +25,11 @@
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <ComboBox ItemsSource="{Binding AppFilters}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedApp}" Width="190" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Application filter"/>
-                    <TextBlock Text="Localee" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
-                    <TextBlock Text="Environment:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <TextBlock Text="{Binding SelectedEnvironment.Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <TextBlock Text="{Binding SelectedEnvironment.ServerId}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="Localee" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox ItemsSource="{Binding Apps}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedApp}" Width="180" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Application"/>
+                    <TextBlock Text="|" Foreground="{DynamicResource BorderSubtle}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding FilteredEnvironments}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEnvironment}" Width="120" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Environment"/>
+                    <TextBlock Text="|" Foreground="{DynamicResource BorderSubtle}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshAllCommand}"/>
                     <ProgressBar Width="90" Height="6" IsIndeterminate="True" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
                     <TextBlock Text="{Binding ActiveOperation}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
@@ -51,26 +51,17 @@
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="{DynamicResource SectionEnvironment}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
-                    <ListBox x:Name="EnvironmentList"
-                             ItemsSource="{Binding FilteredEnvironments}"
-                             SelectedItem="{Binding SelectedEnvironment}"
-                             Background="{DynamicResource BgCard}"
-                             BorderBrush="{DynamicResource BorderSubtle}"
-                             MaxHeight="240"
-                             Margin="0,0,0,10">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="2,3">
-                                    <TextBlock Text="{Binding Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="{Binding ServerId}" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
-                                    <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11">
-                                        <Run Text="v: "/>
-                                        <Run Text="{Binding CurrentRelease.Tag, Mode=OneWay}"/>
-                                    </TextBlock>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SelectedApp.Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding SelectedEnvironment.Name}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="13"/>
+                            <TextBlock Text="{Binding SelectedEnvironment.ServerId}" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11">
+                                <Run Text="release: "/>
+                                <Run Text="{Binding SelectedEnvironment.CurrentRelease.Tag, Mode=OneWay, TargetNullValue=(none), FallbackValue=(none)}"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Button Content="{DynamicResource NavDeploy}" Command="{Binding NavigateCommand}" CommandParameter="deploy" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                     <Button Content="{DynamicResource NavParameters}" Command="{Binding NavigateCommand}" CommandParameter="parameters" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                     <Button Content="{DynamicResource NavLogs}" Command="{Binding NavigateCommand}" CommandParameter="logs" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>

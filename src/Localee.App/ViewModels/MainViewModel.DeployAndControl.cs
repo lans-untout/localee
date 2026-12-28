@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -100,6 +100,13 @@ public sealed partial class MainViewModel
         EnvHealthProbes.Clear();
         EnvHealthSummary = "No health checks run yet.";
         LoadEnvironmentIntoParameterForms(value);
+        if (PromoteSourceEnvironment is null
+            || string.Equals(PromoteSourceEnvironment.Id, value.Id, StringComparison.OrdinalIgnoreCase)
+            || !FilteredEnvironments.Contains(PromoteSourceEnvironment))
+        {
+            PromoteSourceEnvironment = FilteredEnvironments.FirstOrDefault(e => !string.Equals(e.Id, value.Id, StringComparison.OrdinalIgnoreCase));
+        }
+
         RefreshRunbooks();
     }
 
@@ -192,7 +199,7 @@ public sealed partial class MainViewModel
         }
 
         var mode = dryRun ? ExecutionMode.DryRun : ExecutionMode.Execute;
-        var details = $"Deploy '{tag}' to {env.Id} on server '{env.ServerId}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
+        var details = $"Deploy '{tag}' to {env.Name} on server '{env.ServerId}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
         await RunOperationAsync(dryRun ? "Deploy dry-run" : "Deploy", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
@@ -226,7 +233,7 @@ public sealed partial class MainViewModel
 
         var targetTag = RollbackTagInput?.Trim();
         var mode = dryRun ? ExecutionMode.DryRun : ExecutionMode.Execute;
-        var details = $"Rollback {env.Id} to tag '{(string.IsNullOrWhiteSpace(targetTag) ? "(latest recorded previous)" : targetTag)}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
+        var details = $"Rollback {env.Name} to tag '{(string.IsNullOrWhiteSpace(targetTag) ? "(latest recorded previous)" : targetTag)}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
         await RunOperationAsync(dryRun ? "Rollback dry-run" : "Rollback", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
@@ -255,7 +262,7 @@ public sealed partial class MainViewModel
             CrossEnvDiffItems.Add(item);
         }
 
-        StatusMessage = $"Cross-env diff {source.Id} -> {target.Id}: {CrossEnvDiffItems.Count(i => i.Status != "Same")} difference(s), missing in target={report.HasMissingInTarget}.";
+        StatusMessage = $"Cross-env diff {source.Name} -> {target.Name}: {CrossEnvDiffItems.Count(i => i.Status != "Same")} difference(s), missing in target={report.HasMissingInTarget}.";
         await Task.CompletedTask.ConfigureAwait(true);
     }
 
@@ -282,7 +289,7 @@ public sealed partial class MainViewModel
         }
 
         var mode = dryRun ? ExecutionMode.DryRun : ExecutionMode.Execute;
-        var details = $"Promote {source.Id} release '{source.CurrentRelease?.Tag ?? "(none)"}' to {target.Id}.\nMode: {mode}.";
+        var details = $"Promote {source.Name} release '{source.CurrentRelease?.Tag ?? "(none)"}' to {target.Name}.\nMode: {mode}.";
         await RunOperationAsync(dryRun ? "Promotion dry-run" : "Promote release", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
@@ -404,7 +411,7 @@ public sealed partial class MainViewModel
             var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
             var res = await _runtime.ComposeExecutor.RestartServiceAsync(session, env, string.IsNullOrWhiteSpace(service) ? null : service, ct).ConfigureAwait(true);
             return res.Succeeded ? $"Restarted {(string.IsNullOrWhiteSpace(service) ? "stack" : service)}." : $"Restart failed: {res.StdErr}";
-        }, confirm: true, confirmDetails: $"Restart {(string.IsNullOrWhiteSpace(service) ? "all services" : "service '" + service + "'")} in {env.Id}.").ConfigureAwait(true);
+        }, confirm: true, confirmDetails: $"Restart {(string.IsNullOrWhiteSpace(service) ? "all services" : "service '" + service + "'")} in {env.Name}.").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -437,7 +444,7 @@ public sealed partial class MainViewModel
                 ? await _runtime.ComposeExecutor.StartStackAsync(session, env, ct).ConfigureAwait(true)
                 : await _runtime.ComposeExecutor.StopStackAsync(session, env, ct).ConfigureAwait(true);
             return res.Succeeded ? $"{(start ? "Started" : "Stopped")} stack {env.ComposeProject}." : $"{res.StdErr}";
-        }, confirm: !start, confirmDetails: start ? null : $"Stop all containers in {env.Id}.").ConfigureAwait(true);
+        }, confirm: !start, confirmDetails: start ? null : $"Stop all containers in {env.Name}.").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -489,8 +496,8 @@ public sealed partial class MainViewModel
 
         var tail = int.TryParse(LogTailLines, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTail) ? Math.Max(1, parsedTail) : 150;
         var sourceLabel = nginx ? (errorLog ? "nginx-error-log" : "nginx-access-log") : "compose-logs";
-        StatusMessage = $"Streaming {sourceLabel} for {env.Id}...";
-        AppendLog($">>> STREAM {sourceLabel} ({env.Id}, tail={tail}, follow={FollowLogs})");
+        StatusMessage = $"Streaming {sourceLabel} for {env.Name}...";
+        AppendLog($">>> STREAM {sourceLabel} ({env.Name}, tail={tail}, follow={FollowLogs})");
 
         try
         {
@@ -618,7 +625,7 @@ public sealed partial class MainViewModel
             }
 
             return "Allowlisted maintenance command completed.";
-        }, confirm: true, confirmDetails: $"Run allowlisted command on {env.Id}:\n{command}").ConfigureAwait(true);
+        }, confirm: true, confirmDetails: $"Run allowlisted command on {env.Name}:\n{command}").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -645,7 +652,7 @@ public sealed partial class MainViewModel
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
-            var info = await _runtime.TunnelManager.OpenTunnelAsync(ws, srv, label, host, remotePort, localPort, env.Id, ct).ConfigureAwait(true);
+            var info = await _runtime.TunnelManager.OpenTunnelAsync(ws, srv, label, host, remotePort, localPort, env.Name, ct).ConfigureAwait(true);
             ActiveTunnels.Insert(0, info);
             return $"Tunnel active: {info.LocalEndpoint} -> {info.RemoteHost}:{info.RemotePort} ({info.Label})";
         }).ConfigureAwait(true);
@@ -746,7 +753,7 @@ public sealed partial class MainViewModel
                 dryRun: false,
                 ct).ConfigureAwait(true);
             return $"Applied {NewConfigFilePath} atomically (snapshot {snapshot.SnapshotId}).";
-        }, confirm: true, confirmDetails: $"Write remote file '{NewConfigFilePath}' on server '{env.ServerId}' for {env.Id}?\nA timestamped backup snapshot will be created first.").ConfigureAwait(true);
+        }, confirm: true, confirmDetails: $"Write remote file '{NewConfigFilePath}' on server '{env.ServerId}' for {env.Name}?\nA timestamped backup snapshot will be created first.").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -806,7 +813,7 @@ public sealed partial class MainViewModel
             var target = ws.FindEnvironment(env.Id) ?? env;
             var res = await _runtime.NginxManager.ApplySiteAndReloadAsync(ws, target, NginxSiteConfigText, ExecutionMode.Execute, CreateLiveSink(), ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? "Nginx site applied." : "Nginx apply failed.");
-        }, confirm: true, confirmDetails: $"Write Nginx site config on '{env.ServerId}', run nginx -t, and reload nginx for {env.Id}?\nAutomatic rollback runs if nginx -t fails.").ConfigureAwait(true);
+        }, confirm: true, confirmDetails: $"Write Nginx site config on '{env.ServerId}', run nginx -t, and reload nginx for {env.Name}?\nAutomatic rollback runs if nginx -t fails.").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -832,8 +839,8 @@ public sealed partial class MainViewModel
             ApplyEnvironmentUpdate(target);
             return res.Run.Summary ?? (res.Succeeded ? "Maintenance state updated." : "Maintenance update failed.");
         }, confirm: true, confirmDetails: enable
-            ? $"Enable 503 maintenance mode for {env.Id}?\nAllowlisted IPs: {(allowIps.Count == 0 ? "(none)" : string.Join(", ", allowIps))}"
-            : $"Disable maintenance mode and restore normal traffic for {env.Id}?").ConfigureAwait(true);
+            ? $"Enable 503 maintenance mode for {env.Name}?\nAllowlisted IPs: {(allowIps.Count == 0 ? "(none)" : string.Join(", ", allowIps))}"
+            : $"Disable maintenance mode and restore normal traffic for {env.Name}?").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -890,7 +897,7 @@ public sealed partial class MainViewModel
             var target = ws.FindEnvironment(env.Id) ?? env;
             var res = await _runtime.CertificateManager.RenewAsync(ws, target, mode, CreateLiveSink(), ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? "Certificate renewal succeeded." : "Certificate renewal failed.");
-        }, confirm: !dryRun, confirmDetails: $"Run real 'certbot renew' on '{env.ServerId}' and reload nginx for {env.Id}?").ConfigureAwait(true);
+        }, confirm: !dryRun, confirmDetails: $"Run real 'certbot renew' on '{env.ServerId}' and reload nginx for {env.Name}?").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -941,7 +948,7 @@ public sealed partial class MainViewModel
                 DriftItems.Add(item);
             }
 
-            DriftSummaryText = report.HasDrift ? $"{target.Id}: {report.Items.Count} drift item(s)." : $"{target.Id}: clean (no drift).";
+            DriftSummaryText = report.HasDrift ? $"{target.Name}: {report.Items.Count} drift item(s)." : $"{target.Name}: clean (no drift).";
             RebuildDashboardRows();
             if (report.HasDrift)
             {

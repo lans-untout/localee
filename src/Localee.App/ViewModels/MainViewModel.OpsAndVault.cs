@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -218,7 +218,7 @@ public sealed partial class MainViewModel
                 _lastBackupByEnv[env.Id] = records[0];
             }
 
-            BackupSummaryText = $"Found {records.Count} backup file(s) for {env.Id}.";
+            BackupSummaryText = $"Found {records.Count} backup file(s) for {env.Name}.";
             RebuildDashboardRows();
             return BackupSummaryText;
         }).ConfigureAwait(true);
@@ -263,7 +263,7 @@ public sealed partial class MainViewModel
             var target = ws.FindEnvironment(env.Id) ?? env;
             var res = await _runtime.BackupManager.RunBackupAsync(ws, target, kind, ExecutionMode.Execute, CreateLiveSink(), ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? $"Backup ({kind}) completed." : $"Backup ({kind}) failed.");
-        }, confirm: confirm, confirmDetails: $"Run '{kind}' backup for {env.Id} on server '{env.ServerId}'?").ConfigureAwait(true);
+        }, confirm: confirm, confirmDetails: $"Run '{kind}' backup for {env.Name} on server '{env.ServerId}'?").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -327,7 +327,7 @@ public sealed partial class MainViewModel
             var target = ws.FindEnvironment(env.Id) ?? env;
             var res = await _runtime.TimerManager.InstallOrUpdateTimersAsync(ws, target, ExecutionMode.Execute, CreateLiveSink(), ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? "Systemd timers installed." : "Timer installation failed.");
-        }, confirm: true, confirmDetails: $"Install/update systemd backup & cert timers on '{env.ServerId}' for {env.Id}?").ConfigureAwait(true);
+        }, confirm: true, confirmDetails: $"Install/update systemd backup & cert timers on '{env.ServerId}' for {env.Name}?").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -760,7 +760,7 @@ public sealed partial class MainViewModel
             });
             await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
             await RefreshAllDataAsync().ConfigureAwait(true);
-            return $"Added runbook '{NewRunbookTitle.Trim()}' with {items.Count} item(s) for {env.Id}.";
+            return $"Added runbook '{NewRunbookTitle.Trim()}' with {items.Count} item(s) for {env.Name}.";
         }).ConfigureAwait(true);
     }
 
@@ -844,7 +844,7 @@ public sealed partial class MainViewModel
             var target = ws.FindEnvironment(env.Id) ?? env;
             var res = await _runtime.BootstrapExecutor.BootstrapEnvironmentAsync(ws, target, mode, BootstrapResume, CreateLiveSink(), ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? "Bootstrap finished." : "Bootstrap failed.");
-        }, confirm: !dryRun, confirmDetails: $"Bootstrap environment {env.Id} on server '{env.ServerId}'?\nSteps: DNS preflight, OS baseline audit, dirs, .env generation, Postgres role/db, network, nginx site, initial deploy, certbot, systemd timers.").ConfigureAwait(true);
+        }, confirm: !dryRun, confirmDetails: $"Bootstrap environment {env.Name} on server '{env.ServerId}'?\nSteps: DNS preflight, OS baseline audit, dirs, .env generation, Postgres role/db, network, nginx site, initial deploy, certbot, systemd timers.").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1033,7 +1033,7 @@ public sealed partial class MainViewModel
                 ct).ConfigureAwait(true);
             await RefreshSecretsAsync().ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? "Secret rotation completed." : "Secret rotation failed.");
-        }, confirm: !dryRun, confirmDetails: $"Rotate secret '{secretId}': update remote .env key '{RotateEnvVarKey}' on {env.Id}{(string.IsNullOrWhiteSpace(RotatePostgresRole) ? string.Empty : " + Postgres role '" + RotatePostgresRole.Trim() + "'")}, then restart & verify health?").ConfigureAwait(true);
+        }, confirm: !dryRun, confirmDetails: $"Rotate secret '{secretId}': update remote .env key '{RotateEnvVarKey}' on {env.Name}{(string.IsNullOrWhiteSpace(RotatePostgresRole) ? string.Empty : " + Postgres role '" + RotatePostgresRole.Trim() + "'")}, then restart & verify health?").ConfigureAwait(true);
     }
 
     [RelayCommand]

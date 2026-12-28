@@ -1,10 +1,10 @@
-<UserControl x:Class="Localee.App.Views.EnvironmentParametersView"
+﻿<UserControl x:Class="Localee.App.Views.EnvironmentParametersView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <StackPanel Orientation="Horizontal">
             <TextBlock Text="Parameters:" Style="{StaticResource H1Style}" Margin="0,0,8,8"/>
-            <TextBlock Text="{Binding Main.SelectedEnvironment.Id}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
+            <TextBlock Text="{Binding Main.SelectedEnvironment.Name}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
         </StackPanel>
 
         <Border Style="{StaticResource CardStyle}">
@@ -42,7 +42,7 @@
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-                <TextBlock Text="Environment Variables (key/value → push to remote .env)" Style="{StaticResource H2Style}"/>
+                <TextBlock Text="Environment Variables (key/value â†’ push to remote .env)" Style="{StaticResource H2Style}"/>
                 <WrapPanel>
                     <TextBlock Text="New key:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox Text="{Binding Main.NewEnvVarKey}" Width="170"/>

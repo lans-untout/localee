@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -242,7 +242,7 @@ public sealed partial class MainViewModel
             : "Containers: not refreshed";
 
         EnvStatusSummary =
-            $"Server {env.ServerId} · Release {(env.CurrentRelease?.Tag ?? "(none)")} · Maintenance {(env.Maintenance.Enabled ? "ON" : "off")} · {driftText} · {certText} · {backupText} · {containerText}";
+            $"Server {env.ServerId} Â· Release {(env.CurrentRelease?.Tag ?? "(none)")} Â· Maintenance {(env.Maintenance.Enabled ? "ON" : "off")} Â· {driftText} Â· {certText} Â· {backupText} Â· {containerText}";
     }
 
     [RelayCommand]
@@ -291,7 +291,7 @@ public sealed partial class MainViewModel
 
             await ProbeEnvHealthUrlsAsync(target, ct).ConfigureAwait(true);
             RebuildEnvSummary();
-            return $"Environment {target.Id}: {statuses.Count} container(s), {EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} health URL(s) OK.";
+            return $"Environment {target.Name}: {statuses.Count} container(s), {EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} health URL(s) OK.";
         }).ConfigureAwait(true);
     }
 
@@ -398,7 +398,7 @@ public sealed partial class MainViewModel
         {
             var secretId = $"{env.AppId}/{env.Name}/{key}";
             var value = SecretGenerator.Generate(36, SecretCharset.Alphanumeric);
-            await _runtime.Vault.SetSecretAsync(secretId, value, new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Generated for {env.Id} {key}" }, "generated from Parameters", ct).ConfigureAwait(true);
+            await _runtime.Vault.SetSecretAsync(secretId, value, new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Generated for {env.Name} {key}" }, "generated from Parameters", ct).ConfigureAwait(true);
             _runtime.Redactor.RegisterSecret(secretId, value);
             NewEnvVarValue = SecretReferences.Format(secretId);
             await RefreshSecretsAsync().ConfigureAwait(true);
@@ -509,7 +509,7 @@ public sealed partial class MainViewModel
 
             var approved = DialogService.ConfirmDestructive(
                 "Push parameters to server",
-                $"Push {rowsSnapshot.Count} parameter(s) to {envFilePath} on '{target.ServerId}' for {target.Id}?\nA timestamped backup snapshot is created before the atomic write (mode 0600).");
+                $"Push {rowsSnapshot.Count} parameter(s) to {envFilePath} on '{target.ServerId}' for {target.Name}?\nA timestamped backup snapshot is created before the atomic write (mode 0600).");
             if (!approved)
             {
                 return "Push cancelled at confirmation prompt.";
@@ -628,7 +628,7 @@ public sealed partial class MainViewModel
                     var key = body[..eq].Trim();
                     if (IsSensitiveKey(key))
                     {
-                        sb.Append(prefix).Append(body[..(eq + 1)]).AppendLine("••••••••");
+                        sb.Append(prefix).Append(body[..(eq + 1)]).AppendLine("â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢");
                         continue;
                     }
                 }
@@ -679,7 +679,7 @@ public sealed partial class MainViewModel
 
             await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
             ApplyEnvironmentUpdate(target);
-            return $"Saved parameters for {target.Id} locally (workspace.json). Use 'Push to Server' to sync .env.";
+            return $"Saved parameters for {target.Name} locally (workspace.json). Use 'Push to Server' to sync .env.";
         }).ConfigureAwait(true);
     }
 
