@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">Localee — Tableau de bord local</sys:String>
+    <sys:String x:Key="NavDashboard">Tableau de bord</sys:String>
+    <sys:String x:Key="NavInventory">Inventaire</sys:String>
+    <sys:String x:Key="NavDeploy">Déploiements</sys:String>
+    <sys:String x:Key="NavControl">Contrôle &amp; Logs</sys:String>
+    <sys:String x:Key="NavConfig">Config &amp; Nginx</sys:String>
+    <sys:String x:Key="NavCerts">Certificats &amp; DNS</sys:String>
+    <sys:String x:Key="NavBackups">Sauvegardes, DB &amp; Timers</sys:String>
+    <sys:String x:Key="NavBootstrap">Bootstrap &amp; Flotte</sys:String>
+    <sys:String x:Key="NavSecrets">Secrets &amp; Coffre</sys:String>
+    <sys:String x:Key="NavAudit">Audit &amp; Paramètres</sys:String>
+    <sys:String x:Key="BtnRefresh">Actualiser</sys:String>
+    <sys:String x:Key="BtnDryRun">Simulation</sys:String>
+    <sys:String x:Key="BtnDeploy">Déployer</sys:String>
+    <sys:String x:Key="BtnRollback">Restaurer</sys:String>
+    <sys:String x:Key="BtnLock">Verrouiller</sys:String>
+    <sys:String x:Key="BtnUnlock">Déverrouiller</sys:String>
+    <sys:String x:Key="BtnCancel">Annuler</sys:String>
+    <sys:String x:Key="BtnTerminal">Ouvrir Terminal</sys:String>
+    <sys:String x:Key="BtnDiagnostics">Exporter Diagnostics (.zip)</sys:String>
+    <sys:String x:Key="LblLiveLog">Sortie en direct (caviardée)</sys:String>
+    <sys:String x:Key="LblLockedTitle">Coffre Localee verrouillé</sys:String>
+    <sys:String x:Key="LblLockedPrompt">Saisissez le mot de passe maître pour déverrouiller les secrets locaux.</sys:String>
+</ResourceDictionary>

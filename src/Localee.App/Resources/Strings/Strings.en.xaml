@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">Localee — Local Operations Dashboard</sys:String>
+    <sys:String x:Key="NavDashboard">Status Dashboard</sys:String>
+    <sys:String x:Key="NavInventory">Inventory</sys:String>
+    <sys:String x:Key="NavDeploy">Deploy &amp; Releases</sys:String>
+    <sys:String x:Key="NavControl">Control &amp; Logs</sys:String>
+    <sys:String x:Key="NavConfig">Config &amp; Nginx</sys:String>
+    <sys:String x:Key="NavCerts">Certificates &amp; DNS</sys:String>
+    <sys:String x:Key="NavBackups">Backups, DB &amp; Timers</sys:String>
+    <sys:String x:Key="NavBootstrap">Bootstrap &amp; Fleet</sys:String>
+    <sys:String x:Key="NavSecrets">Secrets &amp; Vault</sys:String>
+    <sys:String x:Key="NavAudit">Audit &amp; Settings</sys:String>
+    <sys:String x:Key="BtnRefresh">Refresh</sys:String>
+    <sys:String x:Key="BtnDryRun">Dry-Run</sys:String>
+    <sys:String x:Key="BtnDeploy">Deploy</sys:String>
+    <sys:String x:Key="BtnRollback">Rollback</sys:String>
+    <sys:String x:Key="BtnLock">Lock Vault</sys:String>
+    <sys:String x:Key="BtnUnlock">Unlock Vault</sys:String>
+    <sys:String x:Key="BtnCancel">Cancel Run</sys:String>
+    <sys:String x:Key="BtnTerminal">Open Terminal</sys:String>
+    <sys:String x:Key="BtnDiagnostics">Export Diagnostics (.zip)</sys:String>
+    <sys:String x:Key="LblLiveLog">Live Redacted Output</sys:String>
+    <sys:String x:Key="LblLockedTitle">Localee Vault Locked</sys:String>
+    <sys:String x:Key="LblLockedPrompt">Enter master password to unlock local secrets and resume operations.</sys:String>
+</ResourceDictionary>
