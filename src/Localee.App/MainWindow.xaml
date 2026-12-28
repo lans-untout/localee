@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource AppTitle}"
-        Width="1440" Height="920" MinWidth="1120" MinHeight="720"
+        Width="1440" Height="920" MinWidth="1180" MinHeight="720"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgPrimary}"
         Foreground="{DynamicResource TextPrimary}"
@@ -17,7 +17,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="196"/>
+            <ColumnDefinition Width="224"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -25,10 +25,11 @@
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="Localee" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <TextBlock Text="Env:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox ItemsSource="{Binding Environments}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedEnvironment}" Width="240" VerticalAlignment="Center"/>
-                    <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshAllCommand}" Margin="8,0,0,0"/>
+                    <TextBlock Text="Localee" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBlock Text="Environment:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="{Binding SelectedEnvironment.Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <TextBlock Text="{Binding SelectedEnvironment.ServerId}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshAllCommand}"/>
                     <ProgressBar Width="90" Height="6" IsIndeterminate="True" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
                     <TextBlock Text="{Binding ActiveOperation}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
@@ -42,24 +43,43 @@
 
         <!-- Navigation Rail -->
         <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="8">
-            <StackPanel>
-                <Button Content="{DynamicResource NavDashboard}" Command="{Binding NavigateCommand}" CommandParameter="dashboard" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavInventory}" Command="{Binding NavigateCommand}" CommandParameter="inventory" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavDeploy}" Command="{Binding NavigateCommand}" CommandParameter="deploy" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavControl}" Command="{Binding NavigateCommand}" CommandParameter="control" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavConfig}" Command="{Binding NavigateCommand}" CommandParameter="config" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavCerts}" Command="{Binding NavigateCommand}" CommandParameter="certs" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavBackups}" Command="{Binding NavigateCommand}" CommandParameter="backups" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavBootstrap}" Command="{Binding NavigateCommand}" CommandParameter="bootstrap" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavSecrets}" Command="{Binding NavigateCommand}" CommandParameter="secrets" HorizontalContentAlignment="Left"/>
-                <Button Content="{DynamicResource NavAudit}" Command="{Binding NavigateCommand}" CommandParameter="audit" HorizontalContentAlignment="Left"/>
-                <Separator Margin="0,10,0,10" Background="{DynamicResource BorderSubtle}"/>
-                <TextBlock Text="Shortcuts" Style="{StaticResource MutedText}" Margin="4,4,0,2"/>
-                <TextBlock Text="F5: refresh all" Style="{StaticResource MutedText}" Margin="4,2"/>
-                <TextBlock Text="Ctrl+1..0: pages" Style="{StaticResource MutedText}" Margin="4,2"/>
-                <TextBlock Text="Ctrl+L: lock vault" Style="{StaticResource MutedText}" Margin="4,2"/>
-                <TextBlock Text="Esc: stop log stream" Style="{StaticResource MutedText}" Margin="4,2"/>
-            </StackPanel>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock Text="{DynamicResource SectionGlobal}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
+                    <Button Content="{DynamicResource NavSecrets}" Command="{Binding NavigateCommand}" CommandParameter="secrets" HorizontalContentAlignment="Left"/>
+                    <Button Content="{DynamicResource NavOperations}" Command="{Binding NavigateCommand}" CommandParameter="operations" HorizontalContentAlignment="Left"/>
+                    <Button Content="{DynamicResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="settings" HorizontalContentAlignment="Left"/>
+                    <TextBlock Text="F5 refresh · Ctrl+1..7 pages" Style="{StaticResource MutedText}" Margin="4,8,0,2"/>
+                    <TextBlock Text="Ctrl+L lock · Esc stop logs" Style="{StaticResource MutedText}" Margin="4,0,0,4"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource SectionEnvironment}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
+                    <ListBox x:Name="EnvironmentList"
+                             ItemsSource="{Binding Environments}"
+                             SelectedItem="{Binding SelectedEnvironment}"
+                             Background="{DynamicResource BgCard}"
+                             BorderBrush="{DynamicResource BorderSubtle}"
+                             MaxHeight="210"
+                             Margin="0,0,0,10">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,3">
+                                    <TextBlock Text="{Binding Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="{Binding ServerId}" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                    <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11">
+                                        <Run Text="v: "/>
+                                        <Run Text="{Binding CurrentRelease.Tag, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Content="{DynamicResource NavOverview}" Command="{Binding NavigateCommand}" CommandParameter="overview" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
+                    <Button Content="{DynamicResource NavDeploy}" Command="{Binding NavigateCommand}" CommandParameter="deploy" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
+                    <Button Content="{DynamicResource NavParameters}" Command="{Binding NavigateCommand}" CommandParameter="parameters" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
+                    <Button Content="{DynamicResource NavAudit}" Command="{Binding NavigateCommand}" CommandParameter="audit" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- Page Content -->

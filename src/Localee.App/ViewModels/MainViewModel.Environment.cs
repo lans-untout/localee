@@ -1,0 +1,727 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Localee.App.Services;
+using Localee.Core.Abstractions;
+using Localee.Core.Diff;
+using Localee.Core.Models;
+using Localee.Core.Pipeline;
+using Localee.Core.Security;
+using Localee.Core.Shell;
+
+namespace Localee.App.ViewModels;
+
+public sealed partial class EnvVarRow : ObservableObject
+{
+    [ObservableProperty]
+    private string _key = string.Empty;
+
+    [ObservableProperty]
+    private string _value = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSecretRef;
+
+    partial void OnValueChanged(string value)
+    {
+        IsSecretRef = SecretReferences.ExtractAllIds(value).Count > 0;
+    }
+}
+
+public sealed partial class MainViewModel
+{
+    private static readonly string[] SensitiveKeyMarkers = ["SECRET", "PASSWORD", "PASSWD", "TOKEN", "API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY"];
+
+    [ObservableProperty]
+    private string _envDeployPathInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envComposeProjectInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envComposeFileInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envEnvFileInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envDomainsInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envHealthUrlsInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envNginxUpstreamInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envDockerNetworkInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envGhcrSecretRefInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envDatabasesInput = string.Empty;
+
+    [ObservableProperty]
+    private string _envStatusSummary = "No environment selected.";
+
+    [ObservableProperty]
+    private string _envHealthSummary = "No health checks run yet.";
+
+    [ObservableProperty]
+    private string _envRenderedPreview = string.Empty;
+
+    [ObservableProperty]
+    private string _envPushDiffText = string.Empty;
+
+    [ObservableProperty]
+    private EnvVarRow _selectedEnvVarRow;
+
+    [ObservableProperty]
+    private string _newEnvVarKey = string.Empty;
+
+    [ObservableProperty]
+    private string _newEnvVarValue = string.Empty;
+
+    [ObservableProperty]
+    private bool _restartAfterEnvPush = true;
+
+    [ObservableProperty]
+    private RunRecord _selectedEnvRun;
+
+    [ObservableProperty]
+    private string _logFilterText = string.Empty;
+
+    public ObservableCollection<EnvVarRow> EnvVarRows { get; } = [];
+    public ObservableCollection<HttpProbeResult> EnvHealthProbes { get; } = [];
+    public ObservableCollection<CertStatus> EnvCertificates { get; } = [];
+    public ObservableCollection<RunRecord> EnvRuns { get; } = [];
+    public ObservableCollection<AuditEntry> EnvAuditEntries { get; } = [];
+    public ObservableCollection<RunEvent> EnvRunEvents { get; } = [];
+
+    partial void OnLogFilterTextChanged(string value)
+    {
+        RebuildLiveLog();
+    }
+
+    [RelayCommand]
+    private void ClearLogFilter()
+    {
+        LogFilterText = string.Empty;
+    }
+
+    partial void OnSelectedEnvRunChanged(RunRecord value)
+    {
+        _ = LoadSelectedRunEventsSafeAsync(value);
+    }
+
+    private async Task LoadSelectedRunEventsSafeAsync(RunRecord value)
+    {
+        EnvRunEvents.Clear();
+        if (value is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var events = await _runtime.RunStore.ReadRunEventsAsync(value.RunId).ConfigureAwait(true);
+            foreach (var ev in events)
+            {
+                EnvRunEvents.Add(ev);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Run events load failed: " + _runtime.Redactor.Redact(ex.Message));
+        }
+    }
+
+    private void LoadEnvironmentIntoParameterForms(EnvironmentDefinition env)
+    {
+        if (env is null)
+        {
+            EnvStatusSummary = "No environment selected.";
+            return;
+        }
+
+        EnvDeployPathInput = env.DeployPath ?? string.Empty;
+        EnvComposeProjectInput = env.ComposeProject ?? string.Empty;
+        EnvComposeFileInput = env.ComposeFile ?? string.Empty;
+        EnvEnvFileInput = env.EnvFile ?? string.Empty;
+        EnvDomainsInput = string.Join(", ", env.Domains);
+        EnvHealthUrlsInput = string.Join(", ", env.HealthUrls);
+        EnvNginxUpstreamInput = env.NginxUpstream ?? string.Empty;
+        EnvDockerNetworkInput = env.Settings.DockerNetwork ?? string.Empty;
+        EnvGhcrSecretRefInput = env.GhcrTokenSecretRef ?? string.Empty;
+        EnvDatabasesInput = string.Join(", ", env.BackupPolicy.Databases);
+
+        EnvVarRows.Clear();
+        foreach (var kv in env.Settings.EnvVars)
+        {
+            EnvVarRows.Add(new EnvVarRow
+            {
+                Key = kv.Key,
+                Value = kv.Value,
+                IsSecretRef = SecretReferences.ExtractAllIds(kv.Value).Count > 0
+            });
+        }
+
+        EnvRenderedPreview = string.Empty;
+        EnvPushDiffText = string.Empty;
+        RefreshEnvScopedCollections();
+        RebuildEnvSummary();
+    }
+
+    private void RefreshEnvScopedCollections()
+    {
+        var env = SelectedEnvironment;
+        EnvCertificates.Clear();
+        EnvRuns.Clear();
+        EnvAuditEntries.Clear();
+
+        if (env is null)
+        {
+            return;
+        }
+
+        foreach (var c in Certificates)
+        {
+            if (string.Equals(c.EnvironmentId, env.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                EnvCertificates.Add(c);
+            }
+        }
+
+        foreach (var r in RecentRuns)
+        {
+            if (string.Equals(r.EnvironmentId, env.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                EnvRuns.Add(r);
+            }
+        }
+
+        foreach (var a in AuditEntries)
+        {
+            if (string.Equals(a.EnvironmentId, env.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                EnvAuditEntries.Add(a);
+            }
+        }
+
+        RebuildEnvSummary();
+    }
+
+    private void RebuildEnvSummary()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            EnvStatusSummary = "No environment selected.";
+            return;
+        }
+
+        var driftText = _lastDriftByEnv.TryGetValue(env.Id, out var drift)
+            ? (drift.HasDrift ? $"Drift: {drift.Items.Count} item(s)" : "Drift: clean")
+            : "Drift: not scanned";
+        var certText = EnvCertificates.Count > 0
+            ? $"Certs: min {EnvCertificates.Min(c => c.DaysLeft)}d ({EnvCertificates.Count} domain(s))"
+            : "Certs: not scanned";
+        var backupText = _lastBackupByEnv.TryGetValue(env.Id, out var backup)
+            ? $"Last backup: {backup.Kind} {backup.CreatedAtUtc:yyyy-MM-dd HH:mm} UTC"
+            : "Backup: not listed yet";
+        var containerText = Containers.Count > 0
+            ? $"Containers: {Containers.Count} ({Containers.Count(c => string.Equals(c.State, "running", StringComparison.OrdinalIgnoreCase))} running, {Containers.Count(c => c.IsExit137 || string.Equals(c.Health, "unhealthy", StringComparison.OrdinalIgnoreCase))} attention)"
+            : "Containers: not refreshed";
+
+        EnvStatusSummary =
+            $"Server {env.ServerId} · Release {(env.CurrentRelease?.Tag ?? "(none)")} · Maintenance {(env.Maintenance.Enabled ? "ON" : "off")} · {driftText} · {certText} · {backupText} · {containerText}";
+    }
+
+    [RelayCommand]
+    private async Task RefreshEnvStatusAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        await RunOperationAsync("Environment status & health", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var target = ws.FindEnvironment(env.Id) ?? env;
+            var srv = ws.FindServer(target.ServerId) ?? throw new InvalidOperationException("Server not found.");
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+
+            var statuses = await _runtime.ComposeExecutor.GetStatusAsync(session, target, ct).ConfigureAwait(true);
+            Containers.Clear();
+            foreach (var s in statuses)
+            {
+                Containers.Add(s);
+            }
+
+            var stats = await _runtime.ComposeExecutor.GetStatsAsync(session, target, ct).ConfigureAwait(true);
+            ContainerStatsList.Clear();
+            foreach (var st in stats)
+            {
+                ContainerStatsList.Add(st);
+            }
+
+            ServerMetrics.Clear();
+            var metrics = await _runtime.ServerAuditExecutor.CollectMetricsAsync(session, srv, ct).ConfigureAwait(true);
+            ServerMetrics.Add(new ServerMetricRow
+            {
+                ServerId = srv.Id,
+                Reachable = metrics.Reachable,
+                CpuText = metrics.Reachable ? $"{metrics.CpuPercent.ToString("F1", CultureInfo.InvariantCulture)}% (load {metrics.CpuLoad1m.ToString("F2", CultureInfo.InvariantCulture)})" : "-",
+                MemoryText = metrics.Reachable ? $"{metrics.MemoryUsedMb}/{metrics.MemoryTotalMb} MB ({metrics.MemoryUsedPercent.ToString("F1", CultureInfo.InvariantCulture)}%)" : "-",
+                DiskText = metrics.Reachable ? $"{metrics.DiskUsedGb}/{metrics.DiskTotalGb} GB ({metrics.DiskUsedPercent.ToString("F1", CultureInfo.InvariantCulture)}%)" : "-",
+                Uptime = metrics.Reachable ? metrics.Uptime : "-",
+                Error = metrics.Error ?? string.Empty
+            });
+
+            await ProbeEnvHealthUrlsAsync(target, ct).ConfigureAwait(true);
+            RebuildEnvSummary();
+            return $"Environment {target.Id}: {statuses.Count} container(s), {EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} health URL(s) OK.";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ProbeHealthUrlsAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        await RunOperationAsync("Health URL probes", async ct =>
+        {
+            await ProbeEnvHealthUrlsAsync(env, ct).ConfigureAwait(true);
+            return $"Health probes: {EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} OK.";
+        }).ConfigureAwait(true);
+    }
+
+    private async Task ProbeEnvHealthUrlsAsync(EnvironmentDefinition env, CancellationToken ct)
+    {
+        EnvHealthProbes.Clear();
+        var checks = env.SmokeChecks
+            .Select(s => new SmokeCheckDefinition { Url = s.Url, ExpectedStatus = s.ExpectedStatus, ExpectedBodyContains = s.ExpectedBodyContains, TimeoutSeconds = s.TimeoutSeconds })
+            .ToList();
+        foreach (var url in env.HealthUrls)
+        {
+            if (!checks.Any(c => string.Equals(c.Url, url, StringComparison.OrdinalIgnoreCase)))
+            {
+                checks.Add(new SmokeCheckDefinition { Url = url, ExpectedStatus = 200 });
+            }
+        }
+
+        foreach (var check in checks)
+        {
+            var res = await _runtime.HttpProbe.ProbeAsync(check.Url, check.ExpectedStatus, check.ExpectedBodyContains, TimeSpan.FromSeconds(check.TimeoutSeconds), ct).ConfigureAwait(true);
+            EnvHealthProbes.Add(res);
+            AppendLog($"[HEALTH] {check.Url} -> HTTP {res.StatusCode} ({res.LatencyMs} ms) {(res.Success ? "OK" : "FAIL " + res.Error)}");
+        }
+
+        EnvHealthSummary = EnvHealthProbes.Count == 0
+            ? "No HealthUrls or SmokeChecks configured for this environment."
+            : $"{EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} endpoint(s) healthy.";
+    }
+
+    [RelayCommand]
+    private async Task AddEnvVarAsync()
+    {
+        var key = NewEnvVarKey?.Trim();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            StatusMessage = "Enter a variable name first.";
+            return;
+        }
+
+        if (EnvVarRows.Any(r => string.Equals(r.Key, key, StringComparison.Ordinal)))
+        {
+            StatusMessage = $"Variable '{key}' already exists in the list.";
+            return;
+        }
+
+        EnvVarRows.Add(new EnvVarRow
+        {
+            Key = key,
+            Value = NewEnvVarValue ?? string.Empty,
+            IsSecretRef = SecretReferences.ExtractAllIds(NewEnvVarValue).Count > 0
+        });
+        NewEnvVarKey = string.Empty;
+        NewEnvVarValue = string.Empty;
+        await Task.CompletedTask.ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task StoreSecretForNewEnvVarAsync()
+    {
+        var env = SelectedEnvironment;
+        var key = NewEnvVarKey?.Trim();
+        if (env is null || string.IsNullOrWhiteSpace(key))
+        {
+            StatusMessage = "Select an environment and enter a variable name first.";
+            return;
+        }
+
+        if (!IsVaultUnlocked)
+        {
+            StatusMessage = "Unlock the vault first to generate and store a secret.";
+            return;
+        }
+
+        await RunOperationAsync("Generate & store secret for parameter", async ct =>
+        {
+            var secretId = $"{env.AppId}/{env.Name}/{key}";
+            var value = SecretGenerator.Generate(36, SecretCharset.Alphanumeric);
+            await _runtime.Vault.SetSecretAsync(secretId, value, new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Generated for {env.Id} {key}" }, "generated from Parameters", ct).ConfigureAwait(true);
+            _runtime.Redactor.RegisterSecret(secretId, value);
+            NewEnvVarValue = SecretReferences.Format(secretId);
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            return $"Generated CSPRNG secret '{secretId}' in vault; parameter reference set to {NewEnvVarValue}.";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void RemoveSelectedEnvVar()
+    {
+        var row = SelectedEnvVarRow;
+        if (row is null)
+        {
+            StatusMessage = "Select a variable row to remove.";
+            return;
+        }
+
+        EnvVarRows.Remove(row);
+        SelectedEnvVarRow = null;
+        StatusMessage = $"Removed parameter '{row.Key}' from the local list. Save or push to persist.";
+    }
+
+    [RelayCommand]
+    private async Task PullEnvVarsFromServerAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        var envFilePath = ResolveEnvFilePath(env);
+        await RunOperationAsync("Pull .env from server", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+
+            if (!await session.FileExistsAsync(envFilePath, ct).ConfigureAwait(true))
+            {
+                return $"Remote file {envFilePath} does not exist yet. Use Push to Server to create it.";
+            }
+
+            var content = await _runtime.ConfigManager.ReadRemoteFileAsync(session, envFilePath, ct).ConfigureAwait(true);
+            var doc = DotEnvDocument.Parse(content);
+            EnvVarRows.Clear();
+            foreach (var kv in doc.ToDictionary())
+            {
+                EnvVarRows.Add(new EnvVarRow { Key = kv.Key, Value = kv.Value, IsSecretRef = SecretReferences.ExtractAllIds(kv.Value).Count > 0 });
+            }
+
+            EnvRenderedPreview = _runtime.Redactor.Redact(content);
+            EnvPushDiffText = string.Empty;
+            return $"Pulled {EnvVarRows.Count} key/value pair(s) from {envFilePath} (sensitive values masked in preview).";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task PreviewEnvPushAsync()
+    {
+        await ComputeEnvPushPreviewAsync(writeRemote: false).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task PushEnvVarsToServerAsync()
+    {
+        await ComputeEnvPushPreviewAsync(writeRemote: true).ConfigureAwait(true);
+    }
+
+    private async Task ComputeEnvPushPreviewAsync(bool writeRemote)
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        var envFilePath = ResolveEnvFilePath(env);
+        var rowsSnapshot = EnvVarRows.ToList();
+
+        await RunOperationAsync(writeRemote ? "Push parameters (.env) to server" : "Preview parameters push", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var target = ws.FindEnvironment(env.Id) ?? env;
+            var srv = ws.FindServer(target.ServerId) ?? throw new InvalidOperationException("Server not found.");
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+
+            var resolvedContent = await RenderEnvContentAsync(rowsSnapshot, ct).ConfigureAwait(true);
+            var diff = await _runtime.ConfigManager.PreviewUpdateAsync(session, envFilePath, resolvedContent, ct).ConfigureAwait(true);
+            EnvRenderedPreview = RedactSensitiveEnvText(resolvedContent);
+            EnvPushDiffText = diff.HasChanges ? RedactSensitiveEnvText(diff.UnifiedDiff) : "(no changes)";
+
+            if (!writeRemote)
+            {
+                return diff.HasChanges
+                    ? $"Diff ready for {envFilePath} ({diff.OldHashSha256[..15]} -> {diff.NewHashSha256[..15]}). Review EnvPushDiffText then click Push to Server."
+                    : "No changes between local parameters and remote .env.";
+            }
+
+            if (!diff.HasChanges)
+            {
+                await SaveEnvRowsIntoModelAsync(ws, target, rowsSnapshot, ct).ConfigureAwait(true);
+                await RefreshAllDataAsync().ConfigureAwait(true);
+                return "Remote .env already matches local parameters; saved locally.";
+            }
+
+            var approved = DialogService.ConfirmDestructive(
+                "Push parameters to server",
+                $"Push {rowsSnapshot.Count} parameter(s) to {envFilePath} on '{target.ServerId}' for {target.Id}?\nA timestamped backup snapshot is created before the atomic write (mode 0600).");
+            if (!approved)
+            {
+                return "Push cancelled at confirmation prompt.";
+            }
+
+            var snapshot = await _runtime.ConfigManager.ApplyRemoteFileAsync(session, target, envFilePath, resolvedContent, 0x180, dryRun: false, ct).ConfigureAwait(true);
+            await SaveEnvRowsIntoModelAsync(ws, target, rowsSnapshot, ct).ConfigureAwait(true);
+
+            var restartNote = string.Empty;
+            if (RestartAfterEnvPush)
+            {
+                var up = await _runtime.ComposeExecutor.StartStackAsync(session, target, ct).ConfigureAwait(true);
+                restartNote = up.Succeeded
+                    ? " Stack restarted (docker compose up -d)."
+                    : $" Stack restart failed: {_runtime.Redactor.Redact(up.StdErr)}";
+            }
+
+            await _runtime.RunStore.AppendAuditAsync(new AuditEntry
+            {
+                Action = "ParametersPushed",
+                AppId = target.AppId,
+                EnvironmentId = target.Id,
+                ServerId = target.ServerId,
+                Success = true,
+                Details = $"Pushed {rowsSnapshot.Count} parameter(s) to {envFilePath} (snapshot {snapshot.SnapshotId})."
+            }, ct).ConfigureAwait(true);
+
+            await RefreshAllDataAsync().ConfigureAwait(true);
+            ApplyEnvironmentUpdate(target);
+            return $"Pushed {rowsSnapshot.Count} parameter(s) to {envFilePath} (snapshot {snapshot.SnapshotId}).{restartNote}";
+        }, confirm: false).ConfigureAwait(true);
+    }
+
+    private async Task<string> RenderEnvContentAsync(List<EnvVarRow> rows, CancellationToken ct)
+    {
+        var doc = new DotEnvDocument();
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.Key))
+            {
+                continue;
+            }
+
+            var raw = row.Value ?? string.Empty;
+            var ids = SecretReferences.ExtractAllIds(raw);
+            var resolvedValue = raw;
+            if (ids.Count > 0)
+            {
+                if (!IsVaultUnlocked)
+                {
+                    throw new InvalidOperationException("Vault is locked; unlock it to resolve ${secret:...} references before pushing .env.");
+                }
+
+                var missing = new List<string>();
+                resolvedValue = SecretReferences.ResolveString(
+                    raw,
+                    id =>
+                    {
+                        var val = _runtime.Vault.GetSecretAsync(id, false, ct).GetAwaiter().GetResult();
+                        if (val is null)
+                        {
+                            missing.Add(id);
+                        }
+
+                        return val;
+                    },
+                    out _,
+                    out var resolvedSecrets);
+                _runtime.Redactor.RegisterSecrets(resolvedSecrets);
+                if (missing.Count > 0)
+                {
+                    throw new InvalidOperationException("Missing secret(s) in vault: " + string.Join(", ", missing));
+                }
+            }
+
+            doc.Set(row.Key.Trim(), resolvedValue);
+        }
+
+        return doc.Render();
+    }
+
+    private async Task SaveEnvRowsIntoModelAsync(Workspace ws, EnvironmentDefinition target, List<EnvVarRow> rows, CancellationToken ct)
+    {
+        target.Settings.EnvVars = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrWhiteSpace(row.Key))
+            {
+                target.Settings.EnvVars[row.Key.Trim()] = row.Value ?? string.Empty;
+            }
+        }
+
+        await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+    }
+
+    private string RedactSensitiveEnvText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var redacted = _runtime.Redactor.Redact(text);
+        var sb = new StringBuilder();
+        foreach (var line in redacted.Split('\n'))
+        {
+            var trimmedEnd = line.TrimEnd('\r');
+            var prefix = trimmedEnd.Length > 0 ? trimmedEnd[0] : ' ';
+            var isDiffHeader = trimmedEnd.StartsWith("---", StringComparison.Ordinal) || trimmedEnd.StartsWith("+++", StringComparison.Ordinal);
+            if (!isDiffHeader && (prefix is ' ' or '+' or '-'))
+            {
+                var body = trimmedEnd.Length > 1 ? trimmedEnd[1..] : string.Empty;
+                var eq = body.IndexOf('=');
+                if (eq > 0)
+                {
+                    var key = body[..eq].Trim();
+                    if (IsSensitiveKey(key))
+                    {
+                        sb.Append(prefix).Append(body[..(eq + 1)]).AppendLine("••••••••");
+                        continue;
+                    }
+                }
+            }
+
+            sb.AppendLine(trimmedEnd);
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsSensitiveKey(string key)
+    {
+        foreach (var marker in SensitiveKeyMarkers)
+        {
+            if (key.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [RelayCommand]
+    private async Task SaveEnvParametersAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        await RunOperationAsync("Save environment parameters", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var target = ws.FindEnvironment(env.Id) ?? env;
+            ApplyParameterInputsToModel(target);
+            target.Settings.EnvVars = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in EnvVarRows)
+            {
+                if (!string.IsNullOrWhiteSpace(row.Key))
+                {
+                    target.Settings.EnvVars[row.Key.Trim()] = row.Value ?? string.Empty;
+                }
+            }
+
+            await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+            ApplyEnvironmentUpdate(target);
+            return $"Saved parameters for {target.Id} locally (workspace.json). Use 'Push to Server' to sync .env.";
+        }).ConfigureAwait(true);
+    }
+
+    private void ApplyParameterInputsToModel(EnvironmentDefinition target)
+    {
+        target.DeployPath = EnvDeployPathInput.Trim();
+        target.ComposeProject = EnvComposeProjectInput.Trim();
+        target.ComposeFile = EnvComposeFileInput.Trim();
+        target.EnvFile = EnvEnvFileInput.Trim();
+        target.Domains = [.. SplitList(EnvDomainsInput)];
+        target.HealthUrls = [.. SplitList(EnvHealthUrlsInput)];
+        target.NginxUpstream = string.IsNullOrWhiteSpace(EnvNginxUpstreamInput) ? null : EnvNginxUpstreamInput.Trim();
+        target.Settings.DockerNetwork = string.IsNullOrWhiteSpace(EnvDockerNetworkInput) ? null : EnvDockerNetworkInput.Trim();
+        target.GhcrTokenSecretRef = string.IsNullOrWhiteSpace(EnvGhcrSecretRefInput) ? null : WrapSecretReference(EnvGhcrSecretRefInput.Trim());
+        target.BackupPolicy.Databases = [.. SplitList(EnvDatabasesInput)];
+    }
+
+    private static string WrapSecretReference(string raw)
+    {
+        return SecretReferences.TryExtractSingleId(raw, out _) ? raw : SecretReferences.Format(raw);
+    }
+
+    private static List<string> SplitList(string raw)
+    {
+        return [.. (raw ?? string.Empty).Split([',', ' ', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
+
+    private string ResolveEnvFilePath(EnvironmentDefinition env)
+    {
+        var deployPath = string.IsNullOrWhiteSpace(EnvDeployPathInput) ? env.DeployPath : EnvDeployPathInput.Trim();
+        var envFile = string.IsNullOrWhiteSpace(EnvEnvFileInput) ? env.EnvFile : EnvEnvFileInput.Trim();
+        return PosixShell.CombineUnixPath(deployPath, envFile);
+    }
+
+    [RelayCommand]
+    private async Task ExportSelectedRunReportAsync()
+    {
+        var run = SelectedEnvRun;
+        if (run is null)
+        {
+            StatusMessage = "Select a run first.";
+            return;
+        }
+
+        var path = DialogService.PickSaveFile("Markdown report (*.md)|*.md", $"localee-run-{run.RunId}.md");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        await RunOperationAsync("Export run report", async ct =>
+        {
+            await _runtime.RunStore.ExportRunReportAsync(run.RunId, path, ct).ConfigureAwait(true);
+            return $"Exported run report for {run.RunId} to {path}.";
+        }).ConfigureAwait(true);
+    }
+}

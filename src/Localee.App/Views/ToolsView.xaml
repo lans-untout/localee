@@ -1,0 +1,41 @@
+<UserControl x:Class="Localee.App.Views.ToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="SSH Port-Forward Tunnels (local loopback → private services, jump-host aware)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <TextBox Text="{Binding Main.TunnelLabel}" Width="140" ToolTip="Tunnel label"/>
+                    <TextBox Text="{Binding Main.TunnelRemoteHost}" Width="160" ToolTip="Remote host (e.g. untout-postgres)"/>
+                    <TextBox Text="{Binding Main.TunnelRemotePort}" Width="70" ToolTip="Remote port"/>
+                    <TextBox Text="{Binding Main.TunnelLocalPort}" Width="70" ToolTip="Local port (0=random free port)"/>
+                    <Button Content="Open Tunnel" Command="{Binding Main.OpenTunnelCommand}" Style="{StaticResource PrimaryButton}"/>
+                    <Button Content="Close Selected" Command="{Binding Main.CloseSelectedTunnelCommand}"/>
+                    <Button Content="Close All" Command="{Binding Main.CloseAllTunnelsCommand}"/>
+                </WrapPanel>
+                <DataGrid ItemsSource="{Binding Main.ActiveTunnels}" SelectedItem="{Binding Main.SelectedTunnel}" MinHeight="70" MaxHeight="150">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Label" Binding="{Binding Label}" Width="150"/>
+                        <DataGridTextColumn Header="Local Endpoint (copyable)" Binding="{Binding LocalEndpoint}" Width="190"/>
+                        <DataGridTextColumn Header="Remote Host" Binding="{Binding RemoteHost}" Width="180"/>
+                        <DataGridTextColumn Header="Remote Port" Binding="{Binding RemotePort}" Width="90"/>
+                        <DataGridTextColumn Header="Env" Binding="{Binding EnvironmentId}" Width="170"/>
+                        <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Allowlisted Maintenance Command (selected environment)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <TextBox Text="{Binding Main.MaintenanceCommandInput}" Width="480" ToolTip="Must exactly match env.AllowlistedMaintenanceCommands"/>
+                    <Button Content="Run Allowlisted Command" Command="{Binding Main.RunAllowlistedMaintenanceCommandCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBlock Text="Commands must be explicitly listed in the environment's AllowlistedMaintenanceCommands; arbitrary shell commands are refused." Style="{StaticResource MutedText}"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

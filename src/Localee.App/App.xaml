@@ -18,35 +18,26 @@
             <conv:StatusToBrushConverter x:Key="StatusToBrush"/>
             <conv:SeverityToBrushConverter x:Key="SeverityToBrush"/>
 
-            <DataTemplate DataType="{x:Type vm:DashboardPage}">
-                <views:DashboardView/>
+            <DataTemplate DataType="{x:Type vm:EnvironmentOverviewPage}">
+                <views:EnvironmentOverviewView/>
             </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:InventoryPage}">
-                <views:InventoryView/>
+            <DataTemplate DataType="{x:Type vm:EnvironmentDeployPage}">
+                <views:EnvironmentDeployView/>
             </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:DeployPage}">
-                <views:DeployView/>
+            <DataTemplate DataType="{x:Type vm:EnvironmentParametersPage}">
+                <views:EnvironmentParametersView/>
             </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:ControlPage}">
-                <views:ControlView/>
-            </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:ConfigNginxPage}">
-                <views:ConfigNginxView/>
-            </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:CertsDnsPage}">
-                <views:CertsDnsView/>
-            </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:BackupsDbPage}">
-                <views:BackupsDbView/>
-            </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:BootstrapFleetPage}">
-                <views:BootstrapFleetView/>
+            <DataTemplate DataType="{x:Type vm:EnvironmentAuditPage}">
+                <views:EnvironmentAuditView/>
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:SecretsVaultPage}">
                 <views:SecretsVaultView/>
             </DataTemplate>
-            <DataTemplate DataType="{x:Type vm:AuditSettingsPage}">
-                <views:AuditSettingsView/>
+            <DataTemplate DataType="{x:Type vm:OperationsPage}">
+                <views:OperationsView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SettingsPage}">
+                <views:SettingsView/>
             </DataTemplate>
 
             <Style x:Key="CardStyle" TargetType="Border">

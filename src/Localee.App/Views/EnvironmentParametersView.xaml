@@ -1,0 +1,97 @@
+<UserControl x:Class="Localee.App.Views.EnvironmentParametersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Parameters:" Style="{StaticResource H1Style}" Margin="0,0,8,8"/>
+            <TextBlock Text="{Binding Main.SelectedEnvironment.Id}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
+        </StackPanel>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Environment Settings (saved locally in workspace.json)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <TextBlock Text="Deploy Path:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvDeployPathInput}" Width="260"/>
+                    <TextBlock Text="Compose Project:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvComposeProjectInput}" Width="160"/>
+                    <TextBlock Text="Compose File:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvComposeFileInput}" Width="180"/>
+                    <TextBlock Text="Env File:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvEnvFileInput}" Width="110"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Text="Domains:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvDomainsInput}" Width="260"/>
+                    <TextBlock Text="Health URLs:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvHealthUrlsInput}" Width="280"/>
+                    <TextBlock Text="Nginx Upstream:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvNginxUpstreamInput}" Width="210"/>
+                </WrapPanel>
+                <WrapPanel>
+                    <TextBlock Text="Docker Network:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvDockerNetworkInput}" Width="150"/>
+                    <TextBlock Text="GHCR Token Secret Ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvGhcrSecretRefInput}" Width="220"/>
+                    <TextBlock Text="Postgres Databases:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.EnvDatabasesInput}" Width="200"/>
+                    <Button Content="Save Parameters Locally" Command="{Binding Main.SaveEnvParametersCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Environment Variables (key/value → push to remote .env)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <TextBlock Text="New key:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.NewEnvVarKey}" Width="170"/>
+                    <TextBlock Text="Value or ${secret:...} ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.NewEnvVarValue}" Width="280"/>
+                    <Button Content="Add Row" Command="{Binding Main.AddEnvVarCommand}"/>
+                    <Button Content="Generate &amp; Store CSPRNG Secret" Command="{Binding Main.StoreSecretForNewEnvVarCommand}"/>
+                    <Button Content="Remove Selected Row" Command="{Binding Main.RemoveSelectedEnvVarCommand}" Style="{StaticResource DangerButton}"/>
+                </WrapPanel>
+                <DataGrid ItemsSource="{Binding Main.EnvVarRows}" SelectedItem="{Binding Main.SelectedEnvVarRow}" IsReadOnly="False" CanUserAddRows="False" MinHeight="140" MaxHeight="260">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Key" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        <DataGridTextColumn Header="Value (literal or ${secret:...})" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                        <DataGridCheckBoxColumn Header="Secret Ref" Binding="{Binding IsSecretRef}" Width="80" IsReadOnly="True"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <WrapPanel Margin="0,6,0,0">
+                    <CheckBox Content="Restart stack after push (docker compose up -d)" IsChecked="{Binding Main.RestartAfterEnvPush}"/>
+                    <Button Content="Pull .env from Server" Command="{Binding Main.PullEnvVarsFromServerCommand}"/>
+                    <Button Content="Preview Push Diff" Command="{Binding Main.PreviewEnvPushCommand}"/>
+                    <Button Content="Push to Server (.env, 0600, snapshot)" Command="{Binding Main.PushEnvVarsToServerCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBlock Text="Rendered .env Preview (secrets masked)" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
+                <TextBox Text="{Binding Main.EnvRenderedPreview}" IsReadOnly="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Height="110" FontFamily="Consolas"/>
+                <TextBlock Text="Unified Diff Preview (sensitive values masked)" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
+                <TextBox Text="{Binding Main.EnvPushDiffText}" IsReadOnly="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Height="120" FontFamily="Consolas" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Additional Remote Config Files (.env, compose overrides, nginx sites)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <TextBlock Text="Remote Path:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.NewConfigFilePath}" Width="420"/>
+                    <Button Content="Read File" Command="{Binding Main.ReadRemoteConfigCommand}"/>
+                    <Button Content="Preview Diff" Command="{Binding Main.PreviewConfigDiffCommand}"/>
+                    <Button Content="Apply Write (snapshot + atomic)" Command="{Binding Main.ApplyRemoteConfigCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBox Text="{Binding Main.ConfigFileContent}" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" Height="130" FontFamily="Consolas" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                <TextBlock Text="Diff Preview" Style="{StaticResource MutedText}" Margin="0,4,0,2"/>
+                <TextBox Text="{Binding Main.ConfigDiffText}" IsReadOnly="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Height="110" FontFamily="Consolas" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                <WrapPanel Margin="0,6,0,0">
+                    <Button Content="Test nginx -t" Command="{Binding Main.TestNginxCommand}"/>
+                    <Button Content="Render Nginx Site Template" Command="{Binding Main.RenderNginxTemplateCommand}"/>
+                    <Button Content="Apply Nginx Site + Reload" Command="{Binding Main.ApplyNginxSiteCommand}"/>
+                </WrapPanel>
+                <TextBox Text="{Binding Main.NginxSiteConfigText}" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" Height="130" FontFamily="Consolas" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

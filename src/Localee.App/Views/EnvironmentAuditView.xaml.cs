@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Localee.App.Views;
 
-public partial class AuditSettingsView : UserControl
+public partial class EnvironmentAuditView : UserControl
 {
-    public AuditSettingsView()
+    public EnvironmentAuditView()
     {
         InitializeComponent();
     }

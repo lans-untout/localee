@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Localee.App.Views;
 
-public partial class DashboardView : UserControl
+public partial class EnvironmentDeployView : UserControl
 {
-    public DashboardView()
+    public EnvironmentDeployView()
     {
         InitializeComponent();
     }

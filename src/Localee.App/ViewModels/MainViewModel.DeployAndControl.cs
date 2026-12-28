@@ -97,6 +97,9 @@ public sealed partial class MainViewModel
         MaintenanceAllowIpsText = string.Join(", ", value.Maintenance.AllowIps);
         NginxSiteConfigText = string.Empty;
         ConfigDiffText = string.Empty;
+        EnvHealthProbes.Clear();
+        EnvHealthSummary = "No health checks run yet.";
+        LoadEnvironmentIntoParameterForms(value);
         RefreshRunbooks();
     }
 
@@ -848,6 +851,7 @@ public sealed partial class MainViewModel
 
             var critical = certs.Count(c => c.State is CertThresholdState.Critical or CertThresholdState.Expired or CertThresholdState.Error);
             CertSummaryText = $"Scanned {certs.Count} domain(s); critical/expired/error={critical}.";
+            RefreshEnvScopedCollections();
             RebuildDashboardRows();
             if (critical > 0)
             {

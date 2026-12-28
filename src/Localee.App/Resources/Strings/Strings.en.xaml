@@ -11,7 +11,13 @@
     <sys:String x:Key="NavBackups">Backups, DB &amp; Timers</sys:String>
     <sys:String x:Key="NavBootstrap">Bootstrap &amp; Fleet</sys:String>
     <sys:String x:Key="NavSecrets">Secrets &amp; Vault</sys:String>
-    <sys:String x:Key="NavAudit">Audit &amp; Settings</sys:String>
+    <sys:String x:Key="NavAudit">Audit</sys:String>
+    <sys:String x:Key="NavOverview">Status &amp; Health</sys:String>
+    <sys:String x:Key="NavParameters">Parameters</sys:String>
+    <sys:String x:Key="NavOperations">Operations</sys:String>
+    <sys:String x:Key="NavSettings">Settings</sys:String>
+    <sys:String x:Key="SectionEnvironment">ENVIRONMENT</sys:String>
+    <sys:String x:Key="SectionGlobal">GLOBAL</sys:String>
     <sys:String x:Key="BtnRefresh">Refresh</sys:String>
     <sys:String x:Key="BtnDryRun">Dry-Run</sys:String>
     <sys:String x:Key="BtnDeploy">Deploy</sys:String>

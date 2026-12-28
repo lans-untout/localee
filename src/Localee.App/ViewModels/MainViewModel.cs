@@ -46,6 +46,7 @@ public sealed class ServerMetricRow
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private const int MaxLiveLogLines = 2000;
+    private readonly List<string> _allLogLines = [];
     private readonly LocaleeRuntime _runtime;
     private readonly Dictionary<string, PageViewModelBase> _pages;
     private readonly Dictionary<string, DriftReport> _lastDriftByEnv = new(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +85,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PreflightCheckResult> PreflightChecks { get; } = [];
 
     [ObservableProperty]
-    private string _currentNavKey = "dashboard";
+    private string _currentNavKey = "overview";
 
     [ObservableProperty]
     private PageViewModelBase _currentPage;
@@ -169,19 +170,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _runtime = runtime;
         _pages = new Dictionary<string, PageViewModelBase>(StringComparer.OrdinalIgnoreCase)
         {
-            ["dashboard"] = new DashboardPage(this),
-            ["inventory"] = new InventoryPage(this),
-            ["deploy"] = new DeployPage(this),
-            ["control"] = new ControlPage(this),
-            ["config"] = new ConfigNginxPage(this),
-            ["certs"] = new CertsDnsPage(this),
-            ["backups"] = new BackupsDbPage(this),
-            ["bootstrap"] = new BootstrapFleetPage(this),
+            ["overview"] = new EnvironmentOverviewPage(this),
+            ["deploy"] = new EnvironmentDeployPage(this),
+            ["parameters"] = new EnvironmentParametersPage(this),
+            ["audit"] = new EnvironmentAuditPage(this),
             ["secrets"] = new SecretsVaultPage(this),
-            ["audit"] = new AuditSettingsPage(this)
+            ["operations"] = new OperationsPage(this),
+            ["settings"] = new SettingsPage(this)
         };
 
-        CurrentPage = _pages["dashboard"];
+        CurrentPage = _pages["overview"];
         AppSettings = settings ?? new AppSettings();
         ApplySettingsToFormFields(AppSettings);
         _runtime.Notifications.NotificationAdded += OnNotificationAdded;
@@ -392,6 +390,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             NotificationHistory.Add(n);
         }
 
+        RefreshEnvScopedCollections();
         RebuildDashboardRows();
     }
 
@@ -493,10 +492,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void AppendLog(string line)
     {
         var safe = _runtime.Redactor.Redact(line ?? string.Empty);
-        LiveLog.Add(safe);
-        while (LiveLog.Count > MaxLiveLogLines)
+        _allLogLines.Add(safe);
+        if (_allLogLines.Count > MaxLiveLogLines)
         {
-            LiveLog.RemoveAt(0);
+            _allLogLines.RemoveAt(0);
+        }
+
+        if (MatchesLogFilter(safe))
+        {
+            LiveLog.Add(safe);
+            while (LiveLog.Count > MaxLiveLogLines)
+            {
+                LiveLog.RemoveAt(0);
+            }
+        }
+    }
+
+    private bool MatchesLogFilter(string line)
+    {
+        if (string.IsNullOrWhiteSpace(LogFilterText))
+        {
+            return true;
+        }
+
+        return line.Contains(LogFilterText.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RebuildLiveLog()
+    {
+        LiveLog.Clear();
+        foreach (var line in _allLogLines)
+        {
+            if (MatchesLogFilter(line))
+            {
+                LiveLog.Add(line);
+            }
         }
     }
 

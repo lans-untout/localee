@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Localee.App.Views;
 
-public partial class ControlView : UserControl
+public partial class OperationsView : UserControl
 {
-    public ControlView()
+    public OperationsView()
     {
         InitializeComponent();
     }
