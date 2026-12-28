@@ -102,6 +102,45 @@ public sealed class MainViewModelLoadTests : IDisposable
     }
 
     [Fact]
+    public async Task CanCreateThenUpdateExistingSecretFromViewModelForm()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_tempDir);
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        await vm.InitializeAsync();
+
+        vm.NewSecretId = "global/TEST_SECRET";
+        vm.NewSecretValue = "first-secret-value-123";
+        await vm.SaveSecretCommand.ExecuteAsync(null);
+        Assert.Equal("first-secret-value-123", await runtime.Vault.GetSecretAsync("global/TEST_SECRET", false, ct));
+
+        vm.SelectedSecret = vm.Secrets.First(s => s.Id == "global/TEST_SECRET");
+        vm.LoadSelectedSecretIntoFormCommand.Execute(null);
+        Assert.Equal("global/TEST_SECRET", vm.NewSecretId);
+        Assert.Equal(string.Empty, vm.NewSecretValue);
+
+        vm.NewSecretDescription = "updated description";
+        vm.NewSecretExpiresDays = "30";
+        vm.NewSecretValue = "second-secret-value-456";
+        await vm.SaveSecretCommand.ExecuteAsync(null);
+
+        Assert.Equal("second-secret-value-456", await runtime.Vault.GetSecretAsync("global/TEST_SECRET", false, ct));
+        var meta = (await runtime.Vault.ListMetadataAsync(ct)).Single(m => m.Id == "global/TEST_SECRET");
+        Assert.Equal("updated description", meta.Description);
+        Assert.NotNull(meta.ExpiresAtUtc);
+        Assert.True(meta.Versions.Count >= 2);
+
+        // Metadata-only update keeps existing value when value box is left blank
+        vm.NewSecretValue = string.Empty;
+        vm.NewSecretDescription = "renamed";
+        await vm.SaveSecretCommand.ExecuteAsync(null);
+        Assert.Equal("second-secret-value-456", await runtime.Vault.GetSecretAsync("global/TEST_SECRET", false, ct));
+        var meta2 = (await runtime.Vault.ListMetadataAsync(ct)).Single(m => m.Id == "global/TEST_SECRET");
+        Assert.Equal("renamed", meta2.Description);
+    }
+
+    [Fact]
     public async Task CaseInsensitiveWorkspaceJsonLoadsGithubRepoAndApps()
     {
         var ct = TestContext.Current.CancellationToken;

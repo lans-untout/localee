@@ -385,6 +385,56 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
+    private async Task EditSelectedEnvVarSecretAsync()
+    {
+        var row = SelectedEnvVarRow;
+        if (row is null)
+        {
+            StatusMessage = "Select a parameter row first.";
+            return;
+        }
+
+        var ids = SecretReferences.ExtractAllIds(row.Value);
+        if (ids.Count == 0)
+        {
+            StatusMessage = $"'{row.Key}' is a literal value — edit it with the Value box or by double-clicking the cell. Only ${{secret:...}} rows edit a vault secret.";
+            return;
+        }
+
+        if (!IsVaultUnlocked)
+        {
+            StatusMessage = "Unlock the vault first.";
+            return;
+        }
+
+        var env = SelectedEnvironment;
+        var secretId = ids[0];
+        var newValue = DialogService.PromptInput("Edit Vault Secret", $"Enter new value for vault secret '{secretId}' (used by {row.Key}):", string.Empty, isPassword: true);
+        if (string.IsNullOrEmpty(newValue))
+        {
+            StatusMessage = newValue is null ? "Edit cancelled." : "Empty secret value ignored.";
+            return;
+        }
+
+        await RunOperationAsync("Update vault secret", async ct =>
+        {
+            var metas = await _runtime.Vault.ListMetadataAsync(ct).ConfigureAwait(true);
+            var existingMeta = metas.FirstOrDefault(m => string.Equals(m.Id, secretId, StringComparison.OrdinalIgnoreCase));
+            var meta = new SecretMetadata
+            {
+                Id = secretId,
+                Scope = existingMeta?.Scope ?? (env is not null ? $"env:{env.Id}" : "global"),
+                Description = existingMeta?.Description,
+                ExpiresAtUtc = existingMeta?.ExpiresAtUtc
+            };
+            await _runtime.Vault.SetSecretAsync(secretId, newValue, meta, "updated from Parameters", ct).ConfigureAwait(true);
+            _runtime.Redactor.RegisterSecret(secretId, newValue);
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            return $"Updated vault secret '{secretId}' (masked).";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task StoreSecretForNewEnvVarAsync()
     {
         var env = SelectedEnvironment;

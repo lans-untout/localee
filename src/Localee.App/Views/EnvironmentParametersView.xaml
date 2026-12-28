@@ -61,6 +61,14 @@
                     </DataGrid.Columns>
                 </DataGrid>
                 <WrapPanel Margin="0,6,0,0">
+                    <TextBlock Text="Selected row:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.SelectedEnvVarRow.Key, UpdateSourceTrigger=PropertyChanged}" Width="210" ToolTip="Selected variable key"/>
+                    <TextBox Text="{Binding Main.SelectedEnvVarRow.Value, UpdateSourceTrigger=PropertyChanged}" Width="340" ToolTip="Selected value or ${secret:...} reference"/>
+                    <Button Content="Edit Vault Secret for Row" Command="{Binding Main.EditSelectedEnvVarSecretCommand}"/>
+                    <Button Content="Save Parameters Locally" Command="{Binding Main.SaveEnvParametersCommand}"/>
+                </WrapPanel>
+                <TextBlock Text="Edit directly: double-click a Key/Value cell or use the Selected row boxes above. Sensitive values are ${secret:...} references — use 'Edit Vault Secret for Row' to change the secret value in the encrypted vault, then Save Locally / Preview Push Diff / Push to Server." Style="{StaticResource MutedText}" Margin="0,2,0,4"/>
+                <WrapPanel Margin="0,6,0,0">
                     <CheckBox Content="Restart stack after push (docker compose up -d)" IsChecked="{Binding Main.RestartAfterEnvPush}"/>
                     <Button Content="Pull .env from Server" Command="{Binding Main.PullEnvVarsFromServerCommand}"/>
                     <Button Content="Preview Push Diff" Command="{Binding Main.PreviewEnvPushCommand}"/>

@@ -915,33 +915,168 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(NewSecretId) || string.IsNullOrEmpty(NewSecretValue))
+        if (string.IsNullOrWhiteSpace(NewSecretId))
         {
-            StatusMessage = "Secret ID and value are required.";
+            StatusMessage = "Secret ID is required.";
             return;
         }
 
+        var secretId = NewSecretId.Trim();
+        var enteredValue = NewSecretValue ?? string.Empty;
+
         await RunOperationAsync("Save secret", async ct =>
         {
+            var existingValue = await _runtime.Vault.GetSecretAsync(secretId, false, ct).ConfigureAwait(true);
+            var isUpdate = existingValue is not null;
+            var valueToStore = !string.IsNullOrEmpty(enteredValue) ? enteredValue : existingValue;
+            if (string.IsNullOrEmpty(valueToStore))
+            {
+                return $"Secret value is required for new secret '{secretId}'.";
+            }
+
             DateTimeOffset? expires = null;
             if (int.TryParse(NewSecretExpiresDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days > 0)
             {
                 expires = DateTimeOffset.UtcNow.AddDays(days);
             }
 
+            var metas = await _runtime.Vault.ListMetadataAsync(ct).ConfigureAwait(true);
+            var existingMeta = metas.FirstOrDefault(m => string.Equals(m.Id, secretId, StringComparison.OrdinalIgnoreCase));
             var meta = new SecretMetadata
             {
-                Id = NewSecretId.Trim(),
-                Scope = "global",
+                Id = secretId,
+                Scope = existingMeta?.Scope ?? "global",
                 Description = string.IsNullOrWhiteSpace(NewSecretDescription) ? null : NewSecretDescription.Trim(),
                 ExpiresAtUtc = expires
             };
-            await _runtime.Vault.SetSecretAsync(meta.Id, NewSecretValue, meta, "saved from UI", ct).ConfigureAwait(true);
-            _runtime.Redactor.RegisterSecret(meta.Id, NewSecretValue);
+            var note = string.IsNullOrEmpty(enteredValue)
+                ? "metadata updated from UI"
+                : (isUpdate ? "value updated from UI" : "saved from UI");
+            await _runtime.Vault.SetSecretAsync(secretId, valueToStore, meta, note, ct).ConfigureAwait(true);
+            _runtime.Redactor.RegisterSecret(secretId, valueToStore);
             NewSecretValue = string.Empty;
             RevealedSecretValue = string.Empty;
             await RefreshSecretsAsync().ConfigureAwait(true);
-            return $"Stored secret '{meta.Id}' (masked in UI/logs; reveal requires confirmation and is audited).";
+            return isUpdate
+                ? $"Updated secret '{secretId}' (masked; version {(existingMeta?.Versions.Count ?? 0) + 1} recorded)."
+                : $"Stored secret '{secretId}' (masked in UI/logs; reveal requires confirmation and is audited).";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void LoadSelectedSecretIntoForm()
+    {
+        var sel = SelectedSecret;
+        if (sel is null)
+        {
+            StatusMessage = "Select a secret first.";
+            return;
+        }
+
+        NewSecretId = sel.Id;
+        NewSecretDescription = sel.Description ?? string.Empty;
+        NewSecretExpiresDays = sel.ExpiresAtUtc.HasValue
+            ? Math.Max(0, (int)Math.Ceiling((sel.ExpiresAtUtc.Value - DateTimeOffset.UtcNow).TotalDays)).ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+        NewSecretValue = string.Empty;
+        StatusMessage = $"Loaded '{sel.Id}' into the form. Enter a new value (or change description/expiry) and click Save Secret.";
+    }
+
+    [RelayCommand]
+    private async Task EditSelectedSecretValueAsync()
+    {
+        var sel = SelectedSecret;
+        if (sel is null)
+        {
+            StatusMessage = "Select a secret first.";
+            return;
+        }
+
+        if (!IsVaultUnlocked)
+        {
+            StatusMessage = "Unlock the vault first.";
+            return;
+        }
+
+        var newValue = DialogService.PromptInput("Edit Secret Value", $"Enter new value for '{sel.Id}':", string.Empty, isPassword: true);
+        if (string.IsNullOrEmpty(newValue))
+        {
+            StatusMessage = newValue is null ? "Edit cancelled." : "Empty secret value ignored.";
+            return;
+        }
+
+        await RunOperationAsync("Update secret value", async ct =>
+        {
+            var meta = new SecretMetadata
+            {
+                Id = sel.Id,
+                Scope = sel.Scope,
+                Description = sel.Description,
+                ExpiresAtUtc = sel.ExpiresAtUtc
+            };
+            await _runtime.Vault.SetSecretAsync(sel.Id, newValue, meta, "value updated from UI", ct).ConfigureAwait(true);
+            _runtime.Redactor.RegisterSecret(sel.Id, newValue);
+            RevealedSecretValue = string.Empty;
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            return $"Updated value for secret '{sel.Id}' (masked; new version recorded).";
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task EditSelectedSecretExpiryAsync()
+    {
+        var sel = SelectedSecret;
+        if (sel is null)
+        {
+            StatusMessage = "Select a secret first.";
+            return;
+        }
+
+        if (!IsVaultUnlocked)
+        {
+            StatusMessage = "Unlock the vault first.";
+            return;
+        }
+
+        var currentDays = sel.ExpiresAtUtc.HasValue
+            ? Math.Max(0, (int)Math.Ceiling((sel.ExpiresAtUtc.Value - DateTimeOffset.UtcNow).TotalDays)).ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+        var input = DialogService.PromptInput("Edit Secret Expiry", "Expires in days from now (leave blank = never):", currentDays, isPassword: false);
+        if (input is null)
+        {
+            return;
+        }
+
+        DateTimeOffset? expires = null;
+        if (!string.IsNullOrWhiteSpace(input))
+        {
+            if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days <= 0)
+            {
+                StatusMessage = "Enter a positive number of days or leave blank.";
+                return;
+            }
+
+            expires = DateTimeOffset.UtcNow.AddDays(days);
+        }
+
+        await RunOperationAsync("Update secret expiry", async ct =>
+        {
+            var existingValue = await _runtime.Vault.GetSecretAsync(sel.Id, false, ct).ConfigureAwait(true);
+            if (existingValue is null)
+            {
+                return $"Secret '{sel.Id}' not found in vault.";
+            }
+
+            var meta = new SecretMetadata
+            {
+                Id = sel.Id,
+                Scope = sel.Scope,
+                Description = sel.Description,
+                ExpiresAtUtc = expires
+            };
+            await _runtime.Vault.SetSecretAsync(sel.Id, existingValue, meta, "expiry updated from UI", ct).ConfigureAwait(true);
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            return expires.HasValue ? $"Secret '{sel.Id}' expires {expires.Value:yyyy-MM-dd}." : $"Secret '{sel.Id}' expiry cleared.";
         }).ConfigureAwait(true);
     }
 
