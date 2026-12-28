@@ -108,6 +108,23 @@ public sealed class StatusToBrushConverter : IValueConverter
     }
 }
 
+public sealed class NavEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var current = value as string;
+        var expected = parameter as string;
+        return !string.IsNullOrWhiteSpace(current) &&
+               !string.IsNullOrWhiteSpace(expected) &&
+               string.Equals(current, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return Binding.DoNothing;
+    }
+}
+
 public sealed class SeverityToBrushConverter : IValueConverter
 {
     private static readonly SolidColorBrush InfoBrush = new(Color.FromRgb(0x38, 0xBD, 0xF8));

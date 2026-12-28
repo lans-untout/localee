@@ -46,22 +46,17 @@
         <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="8">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <TextBlock Text="{DynamicResource SectionGlobal}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
-                    <Button Content="{DynamicResource NavSecrets}" Command="{Binding NavigateCommand}" CommandParameter="secrets" HorizontalContentAlignment="Left"/>
-                    <Button Content="{DynamicResource NavOperations}" Command="{Binding NavigateCommand}" CommandParameter="operations" HorizontalContentAlignment="Left"/>
-                    <Button Content="{DynamicResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="settings" HorizontalContentAlignment="Left"/>
                     <TextBlock Text="F5 refresh · Ctrl+1..8 pages" Style="{StaticResource MutedText}" Margin="4,8,0,2"/>
                     <TextBlock Text="Ctrl+L lock · Esc stop logs" Style="{StaticResource MutedText}" Margin="4,0,0,4"/>
                 </StackPanel>
                 <StackPanel>
-                    <Button Content="{DynamicResource NavStatus}" Command="{Binding NavigateCommand}" CommandParameter="status" HorizontalContentAlignment="Left" FontWeight="SemiBold" Style="{StaticResource PrimaryButton}" Margin="0,0,0,8"/>
                     <TextBlock Text="{DynamicResource SectionEnvironment}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
                     <ListBox x:Name="EnvironmentList"
                              ItemsSource="{Binding FilteredEnvironments}"
                              SelectedItem="{Binding SelectedEnvironment}"
                              Background="{DynamicResource BgCard}"
                              BorderBrush="{DynamicResource BorderSubtle}"
-                             MaxHeight="210"
+                             MaxHeight="240"
                              Margin="0,0,0,10">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -84,10 +79,40 @@
             </DockPanel>
         </Border>
 
-        <!-- Page Content -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="14,10">
-            <ContentControl Content="{Binding CurrentPage}"/>
-        </ScrollViewer>
+        <!-- Global Tabs + Page Content -->
+        <DockPanel Grid.Row="1" Grid.Column="1">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource BgPrimary}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,8,14,6">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton GroupName="GlobalNav"
+                                 Content="{DynamicResource NavStatus}"
+                                 IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=status, Mode=OneWay}"
+                                 Command="{Binding NavigateCommand}"
+                                 CommandParameter="status"
+                                 Style="{StaticResource NavTabStyle}"/>
+                    <RadioButton GroupName="GlobalNav"
+                                 Content="{DynamicResource NavSecrets}"
+                                 IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=secrets, Mode=OneWay}"
+                                 Command="{Binding NavigateCommand}"
+                                 CommandParameter="secrets"
+                                 Style="{StaticResource NavTabStyle}"/>
+                    <RadioButton GroupName="GlobalNav"
+                                 Content="{DynamicResource NavOperations}"
+                                 IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=operations, Mode=OneWay}"
+                                 Command="{Binding NavigateCommand}"
+                                 CommandParameter="operations"
+                                 Style="{StaticResource NavTabStyle}"/>
+                    <RadioButton GroupName="GlobalNav"
+                                 Content="{DynamicResource NavSettings}"
+                                 IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=settings, Mode=OneWay}"
+                                 Command="{Binding NavigateCommand}"
+                                 CommandParameter="settings"
+                                 Style="{StaticResource NavTabStyle}"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,10">
+                <ContentControl Content="{Binding CurrentPage}"/>
+            </ScrollViewer>
+        </DockPanel>
 
         <!-- Global Live Log / Console -->
         <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource ConsoleBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,1">

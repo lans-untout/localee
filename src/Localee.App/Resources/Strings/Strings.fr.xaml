@@ -12,7 +12,7 @@
     <sys:String x:Key="NavBootstrap">Bootstrap &amp; Flotte</sys:String>
     <sys:String x:Key="NavSecrets">Secrets &amp; Coffre</sys:String>
     <sys:String x:Key="NavAudit">Audit</sys:String>
-    <sys:String x:Key="NavStatus">Statut &amp; Certificats (Toutes apps)</sys:String>
+    <sys:String x:Key="NavStatus">Statut &amp; Certificats</sys:String>
     <sys:String x:Key="NavLogs">Logs</sys:String>
     <sys:String x:Key="NavOverview">Vue d'ensemble</sys:String>
     <sys:String x:Key="NavParameters">Paramètres</sys:String>
