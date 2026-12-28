@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Localee.App</RootNamespace>
+    <AssemblyName>Localee</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Localee.Core\Localee.Core.csproj" />
+    <ProjectReference Include="..\Localee.Store\Localee.Store.csproj" />
+    <ProjectReference Include="..\Localee.Executors\Localee.Executors.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

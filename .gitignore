@@ -1,0 +1,26 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+publish/
+
+## Localee local secrets/state (NEVER commit)
+workspace.json
+secrets.vault
+*.localee-bundle
+.localee/
+.env
+.env.*
+*.key
+*.pem
+*.ppk
+id_rsa*
+id_ed25519*
