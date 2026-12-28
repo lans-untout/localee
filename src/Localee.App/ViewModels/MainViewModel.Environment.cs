@@ -680,6 +680,24 @@ public sealed partial class MainViewModel
         var reused = 0;
         var literals = 0;
 
+        // Pre-register sensitive values so non-sensitive literals sharing a weak secret value
+        // (e.g. POSTGRES_USER=foo alongside POSTGRES_PASSWORD=foo) are also stored as refs.
+        var sensitiveKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var kv in pairs)
+        {
+            var raw = kv.Value ?? string.Empty;
+            if (raw.Length == 0 || SecretReferences.ExtractAllIds(raw).Count > 0)
+            {
+                continue;
+            }
+
+            if (IsSensitiveKey(kv.Key) || IsSensitiveValue(raw))
+            {
+                sensitiveKeys.Add(kv.Key);
+                _runtime.Redactor.RegisterSecret($"{env.AppId}/{env.Name}/{kv.Key}", raw);
+            }
+        }
+
         foreach (var kv in pairs)
         {
             var key = kv.Key;
@@ -690,7 +708,8 @@ public sealed partial class MainViewModel
                 continue;
             }
 
-            if (IsSensitiveKey(key) || IsSensitiveValue(raw))
+            var treatAsSecret = sensitiveKeys.Contains(key) || (raw.Length > 0 && _runtime.Redactor.ContainsAnySecret(raw));
+            if (treatAsSecret)
             {
                 if (!IsVaultUnlocked)
                 {

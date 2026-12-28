@@ -59,7 +59,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         workspace.SchemaVersion = CurrentSchemaVersion;
 
         var json = JsonSerializer.Serialize(workspace, StoreJson.Indented);
-        if (leakGuardRedactor is not null && leakGuardRedactor.ContainsAnySecret(json))
+        if (leakGuardRedactor is not null && leakGuardRedactor.ContainsAnySecret(BuildLeakGuardSurface(workspace)))
         {
             throw new InvalidOperationException(
                 "Refused to save workspace.json because a plaintext secret value was detected. Use ${secret:...} references instead.");
@@ -67,6 +67,48 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
         using var _ = CrossProcessLock.Acquire(_paths.RootDirectory, "workspace");
         await AtomicFileStore.WriteAllTextAtomicAsync(_paths.WorkspacePath, json, ct).ConfigureAwait(false);
+    }
+
+    private static string BuildLeakGuardSurface(Workspace workspace)
+    {
+        // Only check fields that can legitimately carry credential material; checking the
+        // whole JSON causes false positives when a weak secret value equals a public app
+        // id/domain/repo name (e.g. password "syntropy" vs app id "syntropy").
+        var sb = new System.Text.StringBuilder();
+        foreach (var srv in workspace.Servers)
+        {
+            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(srv.PassphraseSecretRef ?? string.Empty, string.Empty));
+        }
+
+        foreach (var env in workspace.Environments)
+        {
+            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(env.GhcrTokenSecretRef ?? string.Empty, string.Empty));
+            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(env.GitHubTokenSecretRef ?? string.Empty, string.Empty));
+            foreach (var (_, value) in env.Settings.EnvVars)
+            {
+                sb.AppendLine(SecretReferences.ReferenceRegex().Replace(value ?? string.Empty, string.Empty));
+            }
+
+            foreach (var (_, value) in env.Settings.TemplateVariables)
+            {
+                sb.AppendLine(SecretReferences.ReferenceRegex().Replace(value ?? string.Empty, string.Empty));
+            }
+        }
+
+        foreach (var app in workspace.Apps)
+        {
+            foreach (var step in app.CustomSteps)
+            {
+                sb.AppendLine(step.Command);
+            }
+
+            foreach (var runbook in app.Runbooks)
+            {
+                sb.AppendLine(runbook.MarkdownNotes);
+            }
+        }
+
+        return sb.ToString();
     }
 }
 

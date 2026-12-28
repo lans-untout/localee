@@ -54,6 +54,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource _operationCts;
     private CancellationTokenSource _logCts;
     private bool _uiReady;
+    private readonly string _logFilePath;
 
     public LocaleeRuntime Runtime => _runtime;
 
@@ -216,6 +217,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CurrentPage = _pages["status"];
         AppSettings = settings ?? new AppSettings();
         ApplySettingsToFormFields(AppSettings);
+        _logFilePath = Path.Combine(runtime.Paths.LogsDirectory, $"app-{DateTime.UtcNow:yyyyMMdd}.log");
         _runtime.Notifications.NotificationAdded += OnNotificationAdded;
     }
 
@@ -546,6 +548,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 LiveLog.RemoveAt(0);
             }
+        }
+
+        try
+        {
+            if (!string.IsNullOrEmpty(_logFilePath))
+            {
+                File.AppendAllText(_logFilePath, $"{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss}Z {safe}{Environment.NewLine}");
+            }
+        }
+        catch
+        {
+            // Best-effort diagnostics log
         }
     }
 

@@ -51,6 +51,44 @@ public sealed class WorkspaceAndPortabilityTests : IDisposable
     }
 
     [Fact]
+    public async Task LeakGuardIgnoresPublicMetadataAndStillBlocksSecretEnvValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_srcDir);
+        var store = new JsonWorkspaceStore(paths);
+        var redactor = new SecretRedactor();
+        redactor.RegisterSecret("syntropy/prod/POSTGRES_PASSWORD", "syntropy");
+
+        var ws = new Workspace
+        {
+            Apps = [new AppDefinition { Id = "syntropy", Name = "Syntropy ETF Strategy" }],
+            Environments =
+            [
+                new EnvironmentDefinition
+                {
+                    Id = "syntropy@prod",
+                    AppId = "syntropy",
+                    ServerId = "srv-1",
+                    Domains = ["syntropy.untout.com"],
+                    Settings = new EnvironmentSettings
+                    {
+                        EnvVars = new()
+                        {
+                            ["POSTGRES_PASSWORD"] = "${secret:syntropy/prod/POSTGRES_PASSWORD}",
+                            ["syntropy_API_KEY"] = "${secret:syntropy/prod/API_KEY}"
+                        }
+                    }
+                }
+            ]
+        };
+
+        // Public metadata containing the weak secret word must not trip the guard
+        await store.SaveAsync(ws, redactor, ct);
+        ws.Environments[0].Settings.EnvVars["DATABASE_URL"] = "postgres://u:syntropy@pg/db";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(ws, redactor, ct));
+    }
+
+    [Fact]
     public async Task EncryptedBundlePortabilityAndSelfBackupWorkEndToEnd()
     {
         var ct = TestContext.Current.CancellationToken;
