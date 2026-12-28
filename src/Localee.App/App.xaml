@@ -18,14 +18,17 @@
             <conv:StatusToBrushConverter x:Key="StatusToBrush"/>
             <conv:SeverityToBrushConverter x:Key="SeverityToBrush"/>
 
-            <DataTemplate DataType="{x:Type vm:EnvironmentOverviewPage}">
-                <views:EnvironmentOverviewView/>
+            <DataTemplate DataType="{x:Type vm:StatusPage}">
+                <views:StatusView/>
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:EnvironmentDeployPage}">
                 <views:EnvironmentDeployView/>
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:EnvironmentParametersPage}">
                 <views:EnvironmentParametersView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:EnvironmentLogsPage}">
+                <views:EnvironmentLogsView/>
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:EnvironmentAuditPage}">
                 <views:EnvironmentAuditView/>

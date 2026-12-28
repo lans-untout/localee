@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Localee.App.Views;
 
-public partial class EnvironmentOverviewView : UserControl
+public partial class StatusView : UserControl
 {
-    public EnvironmentOverviewView()
+    public StatusView()
     {
         InitializeComponent();
     }

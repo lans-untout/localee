@@ -57,8 +57,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public LocaleeRuntime Runtime => _runtime;
 
     public ObservableCollection<EnvironmentDefinition> Environments { get; } = [];
+    public ObservableCollection<EnvironmentDefinition> FilteredEnvironments { get; } = [];
     public ObservableCollection<ServerDefinition> Servers { get; } = [];
     public ObservableCollection<AppDefinition> Apps { get; } = [];
+
+    [ObservableProperty]
+    private AppDefinition _selectedApp;
+
+    partial void OnSelectedAppChanged(AppDefinition value)
+    {
+        RebuildFilteredEnvironments();
+    }
+
+    private void RebuildFilteredEnvironments()
+    {
+        FilteredEnvironments.Clear();
+        IEnumerable<EnvironmentDefinition> source = SelectedApp is null
+            ? Environments
+            : Environments.Where(e => string.Equals(e.AppId, SelectedApp.Id, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var env in source)
+        {
+            FilteredEnvironments.Add(env);
+        }
+
+        if (SelectedEnvironment is null || !FilteredEnvironments.Contains(SelectedEnvironment))
+        {
+            SelectedEnvironment = FilteredEnvironments.FirstOrDefault();
+        }
+    }
     public ObservableCollection<string> LiveLog { get; } = [];
     public ObservableCollection<ContainerStatus> Containers { get; } = [];
     public ObservableCollection<ContainerStats> ContainerStatsList { get; } = [];
@@ -85,7 +112,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PreflightCheckResult> PreflightChecks { get; } = [];
 
     [ObservableProperty]
-    private string _currentNavKey = "overview";
+    private string _currentNavKey = "status";
 
     [ObservableProperty]
     private PageViewModelBase _currentPage;
@@ -167,16 +194,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _runtime = runtime;
         _pages = new Dictionary<string, PageViewModelBase>(StringComparer.OrdinalIgnoreCase)
         {
-            ["overview"] = new EnvironmentOverviewPage(this),
+            ["status"] = new StatusPage(this),
             ["deploy"] = new EnvironmentDeployPage(this),
             ["parameters"] = new EnvironmentParametersPage(this),
+            ["logs"] = new EnvironmentLogsPage(this),
             ["audit"] = new EnvironmentAuditPage(this),
             ["secrets"] = new SecretsVaultPage(this),
             ["operations"] = new OperationsPage(this),
             ["settings"] = new SettingsPage(this)
         };
 
-        CurrentPage = _pages["overview"];
+        CurrentPage = _pages["status"];
         AppSettings = settings ?? new AppSettings();
         ApplySettingsToFormFields(AppSettings);
         _runtime.Notifications.NotificationAdded += OnNotificationAdded;
@@ -326,10 +354,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Templates.Add(t);
         }
 
-        if (SelectedEnvironment is null || !Environments.Contains(SelectedEnvironment))
-        {
-            SelectedEnvironment = Environments.FirstOrDefault();
-        }
+        var previousAppId = SelectedApp?.Id;
+        SelectedApp = Apps.FirstOrDefault(a => !string.IsNullOrWhiteSpace(previousAppId) && string.Equals(a.Id, previousAppId, StringComparison.OrdinalIgnoreCase))
+            ?? Apps.FirstOrDefault();
+        RebuildFilteredEnvironments();
 
         if (SelectedServer is null || !Servers.Contains(SelectedServer))
         {

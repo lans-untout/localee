@@ -74,6 +74,18 @@
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
+                <TextBlock Text="Maintenance Mode (503 page with optional operator IP allowlist)" Style="{StaticResource H2Style}"/>
+                <WrapPanel>
+                    <CheckBox Content="Maintenance 503 Enabled" IsChecked="{Binding Main.MaintenanceEnabled}" FontWeight="SemiBold"/>
+                    <TextBlock Text="Allowlist IPs:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.MaintenanceAllowIpsText}" Width="240"/>
+                    <Button Content="Apply Maintenance State" Command="{Binding Main.ApplyMaintenanceModeCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
                 <TextBlock Text="Additional Remote Config Files (.env, compose overrides, nginx sites)" Style="{StaticResource H2Style}"/>
                 <WrapPanel>
                     <TextBlock Text="Remote Path:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>

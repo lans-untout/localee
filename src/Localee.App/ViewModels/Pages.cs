@@ -12,9 +12,14 @@ public abstract class PageViewModelBase
     }
 }
 
-public sealed class EnvironmentOverviewPage : PageViewModelBase
+public sealed class StatusPage : PageViewModelBase
 {
-    public EnvironmentOverviewPage(MainViewModel main) : base(main, "overview") { }
+    public StatusPage(MainViewModel main) : base(main, "status") { }
+}
+
+public sealed class EnvironmentLogsPage : PageViewModelBase
+{
+    public EnvironmentLogsPage(MainViewModel main) : base(main, "logs") { }
 }
 
 public sealed class EnvironmentDeployPage : PageViewModelBase

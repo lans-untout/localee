@@ -10,7 +10,7 @@ namespace Localee.App;
 
 public partial class MainWindow : Window
 {
-    private static readonly string[] NavKeys = ["overview", "deploy", "parameters", "audit", "secrets", "operations", "settings"];
+    private static readonly string[] NavKeys = ["status", "deploy", "parameters", "logs", "audit", "secrets", "operations", "settings"];
 
     private readonly MainViewModel _viewModel;
     private readonly DispatcherTimer _idleTimer;
@@ -112,6 +112,7 @@ public partial class MainWindow : Window
                 Key.D5 => 4,
                 Key.D6 => 5,
                 Key.D7 => 6,
+                Key.D8 => 7,
                 _ => -1
             };
 

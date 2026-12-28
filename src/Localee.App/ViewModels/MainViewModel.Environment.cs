@@ -315,6 +315,21 @@ public sealed partial class MainViewModel
     private async Task ProbeEnvHealthUrlsAsync(EnvironmentDefinition env, CancellationToken ct)
     {
         EnvHealthProbes.Clear();
+        var list = await ProbeHealthChecksAsync(env, ct).ConfigureAwait(true);
+        foreach (var res in list)
+        {
+            EnvHealthProbes.Add(res);
+            AppendLog($"[HEALTH] {res.Url} -> HTTP {res.StatusCode} ({res.LatencyMs} ms) {(res.Success ? "OK" : "FAIL " + res.Error)}");
+        }
+
+        EnvHealthSummary = EnvHealthProbes.Count == 0
+            ? "No HealthUrls or SmokeChecks configured for this environment."
+            : $"{EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} endpoint(s) healthy.";
+    }
+
+    private async Task<List<HttpProbeResult>> ProbeHealthChecksAsync(EnvironmentDefinition env, CancellationToken ct)
+    {
+        var results = new List<HttpProbeResult>();
         var checks = env.SmokeChecks
             .Select(s => new SmokeCheckDefinition { Url = s.Url, ExpectedStatus = s.ExpectedStatus, ExpectedBodyContains = s.ExpectedBodyContains, TimeoutSeconds = s.TimeoutSeconds })
             .ToList();
@@ -329,13 +344,10 @@ public sealed partial class MainViewModel
         foreach (var check in checks)
         {
             var res = await _runtime.HttpProbe.ProbeAsync(check.Url, check.ExpectedStatus, check.ExpectedBodyContains, TimeSpan.FromSeconds(check.TimeoutSeconds), ct).ConfigureAwait(true);
-            EnvHealthProbes.Add(res);
-            AppendLog($"[HEALTH] {check.Url} -> HTTP {res.StatusCode} ({res.LatencyMs} ms) {(res.Success ? "OK" : "FAIL " + res.Error)}");
+            results.Add(res);
         }
 
-        EnvHealthSummary = EnvHealthProbes.Count == 0
-            ? "No HealthUrls or SmokeChecks configured for this environment."
-            : $"{EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} endpoint(s) healthy.";
+        return results;
     }
 
     [RelayCommand]

@@ -41,7 +41,7 @@
                     <TextBox Text="{Binding Main.SettingsSelfBackupKeep}" Width="60"/>
                     <Button Content="Save Settings" Command="{Binding Main.SaveSettingsCommand}" Style="{StaticResource PrimaryButton}"/>
                 </WrapPanel>
-                <TextBlock Text="Shortcuts: F5 refresh all · Ctrl+1..4 environment tabs · Ctrl+5 Secrets · Ctrl+6 Operations · Ctrl+7 Settings · Ctrl+L lock vault · Esc stop log stream." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                <TextBlock Text="Shortcuts: F5 refresh all · Ctrl+1 Status · Ctrl+2 Deploy · Ctrl+3 Parameters · Ctrl+4 Logs · Ctrl+5 Audit · Ctrl+6 Secrets · Ctrl+7 Operations · Ctrl+8 Settings · Ctrl+L lock vault · Esc stop log stream." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
 

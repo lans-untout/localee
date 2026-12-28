@@ -25,6 +25,7 @@
         <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <ComboBox ItemsSource="{Binding Apps}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedApp}" Width="190" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Application filter"/>
                     <TextBlock Text="Localee" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <TextBlock Text="Environment:" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <TextBlock Text="{Binding SelectedEnvironment.Id}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,14,0"/>
@@ -49,13 +50,14 @@
                     <Button Content="{DynamicResource NavSecrets}" Command="{Binding NavigateCommand}" CommandParameter="secrets" HorizontalContentAlignment="Left"/>
                     <Button Content="{DynamicResource NavOperations}" Command="{Binding NavigateCommand}" CommandParameter="operations" HorizontalContentAlignment="Left"/>
                     <Button Content="{DynamicResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="settings" HorizontalContentAlignment="Left"/>
-                    <TextBlock Text="F5 refresh · Ctrl+1..7 pages" Style="{StaticResource MutedText}" Margin="4,8,0,2"/>
+                    <TextBlock Text="F5 refresh · Ctrl+1..8 pages" Style="{StaticResource MutedText}" Margin="4,8,0,2"/>
                     <TextBlock Text="Ctrl+L lock · Esc stop logs" Style="{StaticResource MutedText}" Margin="4,0,0,4"/>
                 </StackPanel>
                 <StackPanel>
+                    <Button Content="{DynamicResource NavStatus}" Command="{Binding NavigateCommand}" CommandParameter="status" HorizontalContentAlignment="Left" FontWeight="SemiBold" Style="{StaticResource PrimaryButton}" Margin="0,0,0,8"/>
                     <TextBlock Text="{DynamicResource SectionEnvironment}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,4"/>
                     <ListBox x:Name="EnvironmentList"
-                             ItemsSource="{Binding Environments}"
+                             ItemsSource="{Binding FilteredEnvironments}"
                              SelectedItem="{Binding SelectedEnvironment}"
                              Background="{DynamicResource BgCard}"
                              BorderBrush="{DynamicResource BorderSubtle}"
@@ -74,9 +76,9 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <Button Content="{DynamicResource NavOverview}" Command="{Binding NavigateCommand}" CommandParameter="overview" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                     <Button Content="{DynamicResource NavDeploy}" Command="{Binding NavigateCommand}" CommandParameter="deploy" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                     <Button Content="{DynamicResource NavParameters}" Command="{Binding NavigateCommand}" CommandParameter="parameters" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
+                    <Button Content="{DynamicResource NavLogs}" Command="{Binding NavigateCommand}" CommandParameter="logs" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                     <Button Content="{DynamicResource NavAudit}" Command="{Binding NavigateCommand}" CommandParameter="audit" HorizontalContentAlignment="Left" FontWeight="SemiBold"/>
                 </StackPanel>
             </DockPanel>
