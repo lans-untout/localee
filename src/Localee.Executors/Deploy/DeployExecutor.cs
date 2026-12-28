@@ -280,7 +280,7 @@ public sealed class DeployExecutor : IDeployExecutor
                     Executable = "docker",
                     Arguments = composePullArgs,
                     WorkingDirectory = env.DeployPath,
-                    TempEnvSecrets = new Dictionary<string, string> { ["IMAGE_TAG"] = targetTag },
+                    TempEnvSecrets = BuildImageEnvironment(env, targetTag),
                     Timeout = TimeSpan.FromMinutes(10)
                 }, ctx.CreateStepProgress("pull"), token).ConfigureAwait(false);
                 return res.Succeeded ? StepResult.Ok("pull", "Images pulled.") : StepResult.Fail("pull", $"Pull failed: {res.StdErr}");
@@ -300,7 +300,7 @@ public sealed class DeployExecutor : IDeployExecutor
                     Executable = "docker",
                     Arguments = composeUpArgs,
                     WorkingDirectory = env.DeployPath,
-                    TempEnvSecrets = new Dictionary<string, string> { ["IMAGE_TAG"] = targetTag },
+                    TempEnvSecrets = BuildImageEnvironment(env, targetTag),
                     Timeout = TimeSpan.FromMinutes(5)
                 }, ctx.CreateStepProgress("up"), token).ConfigureAwait(false);
                 return res.Succeeded ? StepResult.Ok("up", "Stack updated.") : StepResult.Fail("up", $"Compose up failed: {res.StdErr}");
@@ -570,6 +570,63 @@ public sealed class DeployExecutor : IDeployExecutor
             var bytes = await session.ReadFileAsync(remotePath, ct).ConfigureAwait(false);
             hashes[key] = DotEnvDocument.ComputeSha256(Encoding.UTF8.GetString(bytes));
         }
+    }
+
+    public static Dictionary<string, string> BuildImageEnvironment(EnvironmentDefinition env, string targetTag)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["IMAGE_TAG"] = targetTag,
+            ["RELEASE_TAG"] = targetTag
+        };
+
+        foreach (var (service, repo) in env.Images)
+        {
+            if (string.IsNullOrWhiteSpace(repo))
+            {
+                continue;
+            }
+
+            var key = ServiceToImageEnvKey(service);
+            if (key is null)
+            {
+                continue;
+            }
+
+            map[key] = BuildImageRef(repo, targetTag);
+        }
+
+        return map;
+    }
+
+    public static string ServiceToImageEnvKey(string service)
+    {
+        var trimmed = service.Trim();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        var normalized = trimmed.ToUpperInvariant().Replace('-', '_').Replace('.', '_');
+        return normalized + "_IMAGE";
+    }
+
+    public static string BuildImageRef(string repo, string tag)
+    {
+        var trimmed = repo.Trim();
+        if (trimmed.Contains('@'))
+        {
+            return trimmed;
+        }
+
+        var lastSlash = trimmed.LastIndexOf('/');
+        var lastSegment = lastSlash >= 0 ? trimmed[(lastSlash + 1)..] : trimmed;
+        if (lastSegment.Contains(':'))
+        {
+            return trimmed;
+        }
+
+        return trimmed + ":" + tag;
     }
 
     private static long ParseAvailableMbFromDf(string output)

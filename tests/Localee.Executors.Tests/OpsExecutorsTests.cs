@@ -207,6 +207,38 @@ public sealed class OpsExecutorsTests : IDisposable
     }
 
     [Fact]
+    public void DeployBuildsPerServiceImageEnvironmentVariables()
+    {
+        var env = new EnvironmentDefinition
+        {
+            Id = "app@prod",
+            Images = new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["backend"] = "ghcr.io/lans-untout/kissidougou-api",
+                ["worker"] = "ghcr.io/lans-untout/kissidougou-worker",
+                ["frontend"] = "ghcr.io/lans-untout/kissidougou-web",
+                ["web"] = "ghcr.io/lans-untout/untout-web",
+                ["api"] = "ghcr.io/lans-untout/silatigui-api",
+                ["agent"] = "ghcr.io/lans-untout/silatigui-agent",
+                ["migrator"] = "ghcr.io/lans-untout/silatigui-migrator",
+                ["postgres"] = "postgres:15-alpine"
+            }
+        };
+
+        var map = DeployExecutor.BuildImageEnvironment(env, "59f45da");
+
+        Assert.Equal("59f45da", map["IMAGE_TAG"]);
+        Assert.Equal("ghcr.io/lans-untout/kissidougou-api:59f45da", map["BACKEND_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/kissidougou-worker:59f45da", map["WORKER_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/kissidougou-web:59f45da", map["FRONTEND_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/untout-web:59f45da", map["WEB_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/silatigui-api:59f45da", map["API_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/silatigui-agent:59f45da", map["AGENT_IMAGE"]);
+        Assert.Equal("ghcr.io/lans-untout/silatigui-migrator:59f45da", map["MIGRATOR_IMAGE"]);
+        Assert.Equal("postgres:15-alpine", map["POSTGRES_IMAGE"]);
+    }
+
+    [Fact]
     public async Task DeployDryRunPlansStepsWithoutMutating()
     {
         var ct = TestContext.Current.CancellationToken;
