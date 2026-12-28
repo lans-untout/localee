@@ -56,13 +56,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public LocaleeRuntime Runtime => _runtime;
 
+    public const string AllAppsFilterId = "All apps";
+
     public ObservableCollection<EnvironmentDefinition> Environments { get; } = [];
     public ObservableCollection<EnvironmentDefinition> FilteredEnvironments { get; } = [];
     public ObservableCollection<ServerDefinition> Servers { get; } = [];
     public ObservableCollection<AppDefinition> Apps { get; } = [];
+    public ObservableCollection<AppDefinition> AppFilters { get; } = [];
 
     [ObservableProperty]
     private AppDefinition _selectedApp;
+
+    [ObservableProperty]
+    private string _workspaceSummaryText = "Loading workspace...";
 
     partial void OnSelectedAppChanged(AppDefinition value)
     {
@@ -72,7 +78,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RebuildFilteredEnvironments()
     {
         FilteredEnvironments.Clear();
-        IEnumerable<EnvironmentDefinition> source = SelectedApp is null
+        var showAll = SelectedApp is null || string.Equals(SelectedApp.Id, AllAppsFilterId, StringComparison.OrdinalIgnoreCase);
+        IEnumerable<EnvironmentDefinition> source = showAll
             ? Environments
             : Environments.Where(e => string.Equals(e.AppId, SelectedApp.Id, StringComparison.OrdinalIgnoreCase));
 
@@ -84,6 +91,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedEnvironment is null || !FilteredEnvironments.Contains(SelectedEnvironment))
         {
             SelectedEnvironment = FilteredEnvironments.FirstOrDefault();
+        }
+
+        if (Apps.Count > 0 || Environments.Count > 0)
+        {
+            WorkspaceSummaryText = $"Workspace loaded: {Apps.Count} app(s) · {Environments.Count} environment(s) · {Servers.Count} server(s) · showing {FilteredEnvironments.Count} environment(s) ({SelectedApp?.Id ?? AllAppsFilterId}).";
         }
     }
     public ObservableCollection<string> LiveLog { get; } = [];
@@ -354,9 +366,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Templates.Add(t);
         }
 
+        AppFilters.Clear();
+        AppFilters.Add(new AppDefinition { Id = AllAppsFilterId, Name = AllAppsFilterId });
+        foreach (var a in Apps)
+        {
+            AppFilters.Add(a);
+        }
+
         var previousAppId = SelectedApp?.Id;
-        SelectedApp = Apps.FirstOrDefault(a => !string.IsNullOrWhiteSpace(previousAppId) && string.Equals(a.Id, previousAppId, StringComparison.OrdinalIgnoreCase))
-            ?? Apps.FirstOrDefault();
+        SelectedApp = AppFilters.FirstOrDefault(a => !string.IsNullOrWhiteSpace(previousAppId) && string.Equals(a.Id, previousAppId, StringComparison.OrdinalIgnoreCase))
+            ?? AppFilters.FirstOrDefault();
         RebuildFilteredEnvironments();
 
         if (SelectedServer is null || !Servers.Contains(SelectedServer))

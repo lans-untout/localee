@@ -10,7 +10,8 @@
             <Button Content="{DynamicResource BtnCancel}" Command="{Binding Main.CancelRunCommand}"/>
         </WrapPanel>
 
-        <TextBlock Text="{Binding Main.MatrixSummaryText}" Style="{StaticResource BodyText}" Margin="0,2,0,8"/>
+        <TextBlock Text="{Binding Main.WorkspaceSummaryText}" Style="{StaticResource BodyText}" Margin="0,2,0,2"/>
+        <TextBlock Text="{Binding Main.MatrixSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
 
         <Border Style="{StaticResource CardStyle}" Padding="6">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">

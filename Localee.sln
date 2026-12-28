@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Localee.Executors.Tests", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Localee.Integration.Tests", "tests\Localee.Integration.Tests\Localee.Integration.Tests.csproj", "{63CE32F5-4C5A-4C99-BCEC-331E2E58111D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Localee.App.Tests", "tests\Localee.App.Tests\Localee.App.Tests.csproj", "{EEAC18E8-0335-4339-9D0B-3074AB18B676}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -143,6 +145,18 @@ Global
 		{63CE32F5-4C5A-4C99-BCEC-331E2E58111D}.Release|x64.Build.0 = Release|Any CPU
 		{63CE32F5-4C5A-4C99-BCEC-331E2E58111D}.Release|x86.ActiveCfg = Release|Any CPU
 		{63CE32F5-4C5A-4C99-BCEC-331E2E58111D}.Release|x86.Build.0 = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|x64.Build.0 = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Debug|x86.Build.0 = Debug|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|x64.ActiveCfg = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|x64.Build.0 = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|x86.ActiveCfg = Release|Any CPU
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -157,5 +171,6 @@ Global
 		{BFB9A845-DEE0-46BB-ADF4-079454BE540C} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{834D1547-FC8D-4583-84F4-3A0C2ECB9B37} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{63CE32F5-4C5A-4C99-BCEC-331E2E58111D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{EEAC18E8-0335-4339-9D0B-3074AB18B676} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
