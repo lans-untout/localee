@@ -108,6 +108,7 @@ public sealed partial class MainViewModel
         }
 
         RefreshRunbooks();
+        _ = AutoPullEnvFromServerAsync(value);
     }
 
     [RelayCommand]

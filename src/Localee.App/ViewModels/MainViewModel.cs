@@ -244,6 +244,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _runtime.Notifications.NotificationAdded -= OnNotificationAdded;
+        _envPullCts?.Cancel();
+        _envPullCts?.Dispose();
         _operationCts?.Dispose();
         _logCts?.Dispose();
     }

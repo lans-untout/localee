@@ -37,7 +37,9 @@ public sealed partial class EnvVarRow : ObservableObject
 
 public sealed partial class MainViewModel
 {
-    private static readonly string[] SensitiveKeyMarkers = ["SECRET", "PASSWORD", "PASSWD", "TOKEN", "API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY"];
+    private static readonly string[] SensitiveKeyMarkers = ["SECRET", "PASSWORD", "PASSWD", "TOKEN", "API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY", "JWT_KEY", "ENCRYPTION_KEY", "VAULT_KEY", "_KEY", "AUTHORIZATION"];
+
+    private CancellationTokenSource _envPullCts;
 
     [ObservableProperty]
     private string _envDeployPathInput = string.Empty;
@@ -431,30 +433,189 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var envFilePath = ResolveEnvFilePath(env);
+        if (!IsVaultUnlocked)
+        {
+            StatusMessage = "Unlock the vault first to import secrets from the remote .env.";
+            return;
+        }
+
         await RunOperationAsync("Pull .env from server", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
             var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+            var envFilePath = ResolveEnvFilePath(env);
 
             if (!await session.FileExistsAsync(envFilePath, ct).ConfigureAwait(true))
             {
                 return $"Remote file {envFilePath} does not exist yet. Use Push to Server to create it.";
             }
 
-            var content = await _runtime.ConfigManager.ReadRemoteFileAsync(session, envFilePath, ct).ConfigureAwait(true);
-            var doc = DotEnvDocument.Parse(content);
-            EnvVarRows.Clear();
-            foreach (var kv in doc.ToDictionary())
+            var summary = await PullRemoteEnvCoreAsync(env, ws, session, envFilePath, ct).ConfigureAwait(true);
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            return summary;
+        }).ConfigureAwait(true);
+    }
+
+    private async Task AutoPullEnvFromServerAsync(EnvironmentDefinition env)
+    {
+        if (env is null || !IsVaultUnlocked)
+        {
+            return;
+        }
+
+        try
+        {
+            _envPullCts?.Cancel();
+            _envPullCts?.Dispose();
+            _envPullCts = new CancellationTokenSource();
+            var ct = _envPullCts.Token;
+
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var srv = ws.FindServer(env.ServerId);
+            if (srv is null)
             {
-                EnvVarRows.Add(new EnvVarRow { Key = kv.Key, Value = kv.Value, IsSecretRef = SecretReferences.ExtractAllIds(kv.Value).Count > 0 });
+                return;
             }
 
-            EnvRenderedPreview = _runtime.Redactor.Redact(content);
-            EnvPushDiffText = string.Empty;
-            return $"Pulled {EnvVarRows.Count} key/value pair(s) from {envFilePath} (sensitive values masked in preview).";
-        }).ConfigureAwait(true);
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+            var envFilePath = ResolveEnvFilePath(env);
+            if (!await session.FileExistsAsync(envFilePath, ct).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var summary = await PullRemoteEnvCoreAsync(env, ws, session, envFilePath, ct).ConfigureAwait(true);
+            if (!string.Equals(SelectedEnvironment?.Id, env.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            AppendLog($"[PARAMS] Auto-loaded remote {envFilePath}: {summary}");
+            await RefreshSecretsAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by another environment selection
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[PARAMS] Auto-load .env for {env.Name} skipped: {_runtime.Redactor.Redact(ex.Message)}");
+        }
+    }
+
+    private async Task<string> PullRemoteEnvCoreAsync(
+        EnvironmentDefinition env,
+        Workspace ws,
+        ISshSession session,
+        string envFilePath,
+        CancellationToken ct)
+    {
+        var content = await _runtime.ConfigManager.ReadRemoteFileAsync(session, envFilePath, ct).ConfigureAwait(true);
+        var doc = DotEnvDocument.Parse(content);
+        var pairs = doc.ToDictionary();
+        var rows = new List<EnvVarRow>();
+        var imported = 0;
+        var reused = 0;
+        var literals = 0;
+
+        foreach (var kv in pairs)
+        {
+            var key = kv.Key;
+            var raw = kv.Value ?? string.Empty;
+            if (SecretReferences.ExtractAllIds(raw).Count > 0)
+            {
+                rows.Add(new EnvVarRow { Key = key, Value = raw, IsSecretRef = true });
+                continue;
+            }
+
+            if (IsSensitiveKey(key) || IsSensitiveValue(raw))
+            {
+                if (!IsVaultUnlocked)
+                {
+                    throw new InvalidOperationException("Vault is locked; unlock it to import secrets from " + envFilePath + ".");
+                }
+
+                var secretId = $"{env.AppId}/{env.Name}/{key}";
+                var existing = await _runtime.Vault.GetSecretAsync(secretId, false, ct).ConfigureAwait(true);
+                if (!string.Equals(existing, raw, StringComparison.Ordinal))
+                {
+                    await _runtime.Vault.SetSecretAsync(
+                        secretId,
+                        raw,
+                        new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Imported from {envFilePath} ({key})" },
+                        $"imported from {envFilePath}",
+                        ct).ConfigureAwait(true);
+                    imported++;
+                }
+                else
+                {
+                    reused++;
+                }
+
+                _runtime.Redactor.RegisterSecret(secretId, raw);
+                rows.Add(new EnvVarRow { Key = key, Value = SecretReferences.Format(secretId), IsSecretRef = true });
+            }
+            else
+            {
+                rows.Add(new EnvVarRow { Key = key, Value = raw, IsSecretRef = false });
+                literals++;
+            }
+        }
+
+        EnvVarRows.Clear();
+        foreach (var row in rows)
+        {
+            EnvVarRows.Add(row);
+        }
+
+        EnvRenderedPreview = _runtime.Redactor.Redact(content);
+        EnvPushDiffText = string.Empty;
+
+        var target = ws.FindEnvironment(env.Id) ?? env;
+        target.Settings.EnvVars = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            target.Settings.EnvVars[row.Key] = row.Value;
+        }
+
+        await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+        if (SelectedEnvironment is not null && string.Equals(SelectedEnvironment.Id, env.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedEnvironment.Settings.EnvVars = new Dictionary<string, string>(target.Settings.EnvVars, StringComparer.Ordinal);
+        }
+
+        return $"pulled {rows.Count} var(s) ({imported} secret(s) imported to vault, {reused} unchanged, {literals} literal(s)).";
+    }
+
+    private static bool IsSensitiveValue(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (value.Contains("Password=", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("scrypt$", StringComparison.Ordinal) ||
+            value.StartsWith("ghp_", StringComparison.Ordinal) ||
+            value.StartsWith("github_pat_", StringComparison.Ordinal) ||
+            value.StartsWith("sk-", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var scheme = value.IndexOf("://", StringComparison.Ordinal);
+        if (scheme > 0)
+        {
+            var at = value.IndexOf('@', scheme + 3);
+            var colon = value.IndexOf(':', scheme + 3);
+            if (at > 0 && colon > 0 && colon < at)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [RelayCommand]
