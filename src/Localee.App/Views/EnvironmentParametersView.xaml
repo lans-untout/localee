@@ -6,6 +6,7 @@
             <TextBlock Text="Parameters:" Style="{StaticResource H1Style}" Margin="0,0,8,8"/>
             <TextBlock Text="{Binding Main.SelectedEnvironment.Name}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
         </StackPanel>
+        <TextBlock Text="{Binding Main.EnvParamsSourceStatus}" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>

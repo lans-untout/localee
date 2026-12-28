@@ -54,6 +54,7 @@ public sealed class AppDefinition
     public string Name { get; set; } = string.Empty;
     public string SettingsSchema { get; set; } = "compose-app/v1";
     public string GitHubRepo { get; set; } // e.g. "lans-untout/kissidougou" (for read-only release notes)
+    public string LocalRepoPath { get; set; } // optional local checkout (fallback source for .env files)
     public List<string> DependsOnAppIds { get; set; } = [];
     public List<string> DeploySteps { get; set; } = ["preflight", "backup", "pull", "up", "wait-healthy", "smoke", "prune"];
     public List<CustomStepDefinition> CustomSteps { get; set; } = [];

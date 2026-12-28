@@ -53,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, BackupRecord> _lastBackupByEnv = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource _operationCts;
     private CancellationTokenSource _logCts;
+    private bool _uiReady;
 
     public LocaleeRuntime Runtime => _runtime;
 
@@ -239,6 +240,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         await RefreshAllDataAsync().ConfigureAwait(true);
+        await ImportAllLocalRepoEnvsAsync().ConfigureAwait(true);
+        _uiReady = true;
+        if (SelectedEnvironment is not null)
+        {
+            _ = AutoPullEnvFromServerAsync(SelectedEnvironment);
+        }
     }
 
     public void Dispose()
@@ -615,9 +622,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             sw.Stop();
             var shouldPin = DialogService.ConfirmHostKeyPin(ex.Host, ex.Algorithm, ex.Fingerprint);
-            StatusMessage = shouldPin
-                ? $"Host key verified by operator: add '{ex.Fingerprint}' to server hostKeyFingerprintSha256 in workspace.json, then retry."
-                : "Host key not pinned. Connection refused.";
+            if (shouldPin)
+            {
+                try
+                {
+                    var ws = await _runtime.WorkspaceStore.LoadAsync(CancellationToken.None).ConfigureAwait(true);
+                    var srv = ws.Servers.FirstOrDefault(s => string.Equals(s.Host, ex.Host, StringComparison.OrdinalIgnoreCase));
+                    if (srv is not null)
+                    {
+                        srv.HostKeyFingerprintSha256 = ex.Fingerprint;
+                        srv.HostKeyAlgorithm = ex.Algorithm;
+                        await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, CancellationToken.None).ConfigureAwait(true);
+                        await _runtime.SshExecutor.InvalidatePoolAsync(srv.Id).ConfigureAwait(true);
+                        StatusMessage = $"Host key pinned for '{srv.Id}' ({ex.Fingerprint}). Retry the action.";
+                        AppendLog("<<< HOSTKEY " + StatusMessage);
+                        _runtime.Notifications.Notify(NotificationSeverity.Success, "SSH Host Key Pinned", StatusMessage);
+                        await RefreshAllDataAsync().ConfigureAwait(true);
+                        return;
+                    }
+                }
+                catch (Exception pinEx)
+                {
+                    StatusMessage = $"Host key pin failed: {_runtime.Redactor.Redact(pinEx.Message)}";
+                    AppendLog("<<< HOSTKEY " + StatusMessage);
+                    return;
+                }
+            }
+
+            StatusMessage = "Host key not pinned. Connection refused.";
             AppendLog("<<< HOSTKEY " + StatusMessage);
             _runtime.Notifications.Notify(NotificationSeverity.Warning, "SSH Host Key Unpinned", StatusMessage);
         }

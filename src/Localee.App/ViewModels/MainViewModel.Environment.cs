@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -82,6 +83,9 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _envPushDiffText = string.Empty;
+
+    [ObservableProperty]
+    private string _envParamsSourceStatus = "Environment variables load from workspace templates; remote .env is auto-pulled over SSH when reachable.";
 
     [ObservableProperty]
     private EnvVarRow _selectedEnvVarRow;
@@ -178,6 +182,7 @@ public sealed partial class MainViewModel
 
         EnvRenderedPreview = string.Empty;
         EnvPushDiffText = string.Empty;
+        EnvParamsSourceStatus = $"Source: workspace template ({EnvVarRows.Count} var(s)). Pulling {env.EnvFile} from server…";
         RefreshEnvScopedCollections();
         RebuildEnvSummary();
     }
@@ -457,6 +462,77 @@ public sealed partial class MainViewModel
         }).ConfigureAwait(true);
     }
 
+    private async Task ImportAllLocalRepoEnvsAsync()
+    {
+        if (!IsVaultUnlocked)
+        {
+            return;
+        }
+
+        try
+        {
+            var ct = CancellationToken.None;
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var importedById = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var env in ws.Environments)
+            {
+                var app = ws.FindApp(env.AppId);
+                if (app is null)
+                {
+                    continue;
+                }
+
+                var localFile = FindLocalEnvFile(env, app);
+                if (localFile is null)
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(localFile);
+                if (!info.Exists || info.Length == 0)
+                {
+                    continue;
+                }
+
+                var content = await File.ReadAllTextAsync(localFile, ct).ConfigureAwait(true);
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    continue;
+                }
+
+                await ApplyEnvContentAsync(env, ws, content, $"local {localFile}", ct, updateUi: false).ConfigureAwait(true);
+                importedById[env.Id] = new Dictionary<string, string>(env.Settings.EnvVars, StringComparer.Ordinal);
+            }
+
+            if (importedById.Count == 0)
+            {
+                return;
+            }
+
+            await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+            foreach (var env in Environments)
+            {
+                if (importedById.TryGetValue(env.Id, out var map))
+                {
+                    env.Settings.EnvVars = new Dictionary<string, string>(map, StringComparer.Ordinal);
+                }
+            }
+
+            if (SelectedEnvironment is not null && importedById.ContainsKey(SelectedEnvironment.Id))
+            {
+                LoadEnvironmentIntoParameterForms(SelectedEnvironment);
+            }
+
+            await RefreshSecretsAsync().ConfigureAwait(true);
+            AppendLog($"[PARAMS] Imported local repo .env files for {importedById.Count} environment(s) into workspace + vault.");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("[PARAMS] Local repo env import skipped: " + _runtime.Redactor.Redact(ex.Message));
+        }
+    }
+
     private async Task AutoPullEnvFromServerAsync(EnvironmentDefinition env)
     {
         if (env is null || !IsVaultUnlocked)
@@ -472,6 +548,11 @@ public sealed partial class MainViewModel
             var ct = _envPullCts.Token;
 
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+
+            // 1. Local repo .env fallback first (instant, works offline)
+            await TryLoadLocalRepoEnvAsync(env, ws, ct).ConfigureAwait(true);
+
+            // 2. Remote .env over SSH (authoritative; overrides local when reachable)
             var srv = ws.FindServer(env.ServerId);
             if (srv is null)
             {
@@ -482,6 +563,8 @@ public sealed partial class MainViewModel
             var envFilePath = ResolveEnvFilePath(env);
             if (!await session.FileExistsAsync(envFilePath, ct).ConfigureAwait(true))
             {
+                AppendLog($"[PARAMS] Remote {envFilePath} not found for {env.Name}; keeping current parameters.");
+                EnvParamsSourceStatus = $"Remote {envFilePath} not found. {EnvParamsSourceStatus}";
                 return;
             }
 
@@ -498,10 +581,77 @@ public sealed partial class MainViewModel
         {
             // Superseded by another environment selection
         }
+        catch (HostKeyUnpinnedException ex)
+        {
+            EnvParamsSourceStatus = $"Remote .env not loaded: SSH host key for {ex.Host} is not pinned. Pin it in Operations → Inventory & Templates → Test SSH & Pin Host Key. {EnvParamsSourceStatus}";
+            AppendLog($"[PARAMS] Auto-load remote .env for {env.Name} skipped: {ex.Message}");
+        }
         catch (Exception ex)
         {
-            AppendLog($"[PARAMS] Auto-load .env for {env.Name} skipped: {_runtime.Redactor.Redact(ex.Message)}");
+            var safe = _runtime.Redactor.Redact(ex.Message);
+            EnvParamsSourceStatus = $"Remote .env not loaded ({safe}). {EnvParamsSourceStatus}";
+            AppendLog($"[PARAMS] Auto-load .env for {env.Name} skipped: {safe}");
         }
+    }
+
+    private async Task TryLoadLocalRepoEnvAsync(EnvironmentDefinition env, Workspace ws, CancellationToken ct)
+    {
+        if (SelectedApp is null || string.IsNullOrWhiteSpace(SelectedApp.LocalRepoPath))
+        {
+            return;
+        }
+
+        var localFile = FindLocalEnvFile(env, SelectedApp);
+        if (localFile is null)
+        {
+            return;
+        }
+
+        var info = new FileInfo(localFile);
+        if (!info.Exists || info.Length == 0)
+        {
+            return;
+        }
+
+        var content = await File.ReadAllTextAsync(localFile, ct).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return;
+        }
+
+        var summary = await ApplyEnvContentAsync(env, ws, content, $"local {localFile}", ct).ConfigureAwait(true);
+        AppendLog($"[PARAMS] Loaded local env {localFile}: {summary}");
+        await RefreshSecretsAsync().ConfigureAwait(true);
+    }
+
+    private static string FindLocalEnvFile(EnvironmentDefinition env, AppDefinition app)
+    {
+        if (string.IsNullOrWhiteSpace(app.LocalRepoPath) || !Directory.Exists(app.LocalRepoPath))
+        {
+            return null;
+        }
+
+        var repo = app.LocalRepoPath;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(env.EnvFile) && !env.EnvFile.Contains("..", StringComparison.Ordinal) && !env.EnvFile.StartsWith('/'))
+        {
+            candidates.Add(Path.Combine(repo, env.EnvFile.Replace('/', Path.DirectorySeparatorChar)));
+        }
+
+        var byName = ".env." + env.Name;
+        candidates.Add(Path.Combine(repo, byName));
+        candidates.Add(Path.Combine(repo, "src", "infra", byName));
+        candidates.Add(Path.Combine(repo, "infra", "docker", byName));
+        candidates.Add(Path.Combine(repo, "infra", "compose", byName));
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     private async Task<string> PullRemoteEnvCoreAsync(
@@ -512,6 +662,17 @@ public sealed partial class MainViewModel
         CancellationToken ct)
     {
         var content = await _runtime.ConfigManager.ReadRemoteFileAsync(session, envFilePath, ct).ConfigureAwait(true);
+        return await ApplyEnvContentAsync(env, ws, content, $"remote {envFilePath}", ct).ConfigureAwait(true);
+    }
+
+    private async Task<string> ApplyEnvContentAsync(
+        EnvironmentDefinition env,
+        Workspace ws,
+        string content,
+        string sourceLabel,
+        CancellationToken ct,
+        bool updateUi = true)
+    {
         var doc = DotEnvDocument.Parse(content);
         var pairs = doc.ToDictionary();
         var rows = new List<EnvVarRow>();
@@ -533,7 +694,7 @@ public sealed partial class MainViewModel
             {
                 if (!IsVaultUnlocked)
                 {
-                    throw new InvalidOperationException("Vault is locked; unlock it to import secrets from " + envFilePath + ".");
+                    throw new InvalidOperationException("Vault is locked; unlock it to import secrets from " + sourceLabel + ".");
                 }
 
                 var secretId = $"{env.AppId}/{env.Name}/{key}";
@@ -543,8 +704,8 @@ public sealed partial class MainViewModel
                     await _runtime.Vault.SetSecretAsync(
                         secretId,
                         raw,
-                        new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Imported from {envFilePath} ({key})" },
-                        $"imported from {envFilePath}",
+                        new SecretMetadata { Id = secretId, Scope = $"env:{env.Id}", Description = $"Imported from {sourceLabel} ({key})" },
+                        $"imported from {sourceLabel}",
                         ct).ConfigureAwait(true);
                     imported++;
                 }
@@ -563,15 +724,6 @@ public sealed partial class MainViewModel
             }
         }
 
-        EnvVarRows.Clear();
-        foreach (var row in rows)
-        {
-            EnvVarRows.Add(row);
-        }
-
-        EnvRenderedPreview = _runtime.Redactor.Redact(content);
-        EnvPushDiffText = string.Empty;
-
         var target = ws.FindEnvironment(env.Id) ?? env;
         target.Settings.EnvVars = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows)
@@ -579,13 +731,25 @@ public sealed partial class MainViewModel
             target.Settings.EnvVars[row.Key] = row.Value;
         }
 
-        await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
-        if (SelectedEnvironment is not null && string.Equals(SelectedEnvironment.Id, env.Id, StringComparison.OrdinalIgnoreCase))
+        if (updateUi)
         {
-            SelectedEnvironment.Settings.EnvVars = new Dictionary<string, string>(target.Settings.EnvVars, StringComparer.Ordinal);
+            EnvVarRows.Clear();
+            foreach (var row in rows)
+            {
+                EnvVarRows.Add(row);
+            }
+
+            EnvRenderedPreview = _runtime.Redactor.Redact(content);
+            EnvPushDiffText = string.Empty;
+            EnvParamsSourceStatus = $"Source: {sourceLabel} — {rows.Count} var(s), {imported + reused} secret ref(s), {literals} literal(s).";
+            await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+            if (SelectedEnvironment is not null && string.Equals(SelectedEnvironment.Id, env.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                SelectedEnvironment.Settings.EnvVars = new Dictionary<string, string>(target.Settings.EnvVars, StringComparer.Ordinal);
+            }
         }
 
-        return $"pulled {rows.Count} var(s) ({imported} secret(s) imported to vault, {reused} unchanged, {literals} literal(s)).";
+        return $"{rows.Count} var(s) ({imported} secret(s) imported to vault, {reused} unchanged, {literals} literal(s)).";
     }
 
     private static bool IsSensitiveValue(string value)

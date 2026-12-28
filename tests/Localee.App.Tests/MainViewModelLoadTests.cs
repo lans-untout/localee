@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Localee.App.ViewModels;
 using Localee.Core.Models;
@@ -57,6 +58,47 @@ public sealed class MainViewModelLoadTests : IDisposable
         Assert.Equal("prod", vm.SelectedEnvironment.Name);
         Assert.NotEqual("prod", vm.SelectedEnvironment.Id);
         Assert.Equal("staging", vm.PromoteSourceEnvironment.Name);
+    }
+
+    [Fact]
+    public async Task AutoLoadsLocalRepoEnvAndImportsSensitiveKeysIntoVault()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var repoDir = Path.Combine(_tempDir, "repo");
+        Directory.CreateDirectory(repoDir);
+        await File.WriteAllTextAsync(Path.Combine(repoDir, ".env.prod"),
+            "APP_ENV=production\nDB_PASSWORD=SuperSecretLocalPass!123\nSITE_URL=https://example.com\nDATABASE_URL=postgres://u:urlpass123@pg/db\n",
+            ct);
+
+        var paths = new LocaleePaths(_tempDir);
+        var wsStore = new JsonWorkspaceStore(paths);
+        await wsStore.SaveAsync(new Workspace
+        {
+            Servers = [new ServerDefinition { Id = "srv-1", Host = "10.0.0.1" }],
+            Apps = [new AppDefinition { Id = "app", Name = "App", LocalRepoPath = repoDir }],
+            Environments = [new EnvironmentDefinition { Id = "app@prod", AppId = "app", ServerId = "srv-1", Name = "prod", EnvFile = ".env.prod", DeployPath = "/srv/app" }]
+        }, null, ct);
+
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        await vm.InitializeAsync();
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (DateTimeOffset.UtcNow < deadline &&
+               (!vm.EnvVarRows.Any(r => r.Key == "DB_PASSWORD") ||
+                !vm.EnvParamsSourceStatus.Contains("local", StringComparison.OrdinalIgnoreCase)))
+        {
+            await Task.Delay(50, ct);
+        }
+
+        Assert.Contains(vm.EnvVarRows, r => r.Key == "APP_ENV" && r.Value == "production" && !r.IsSecretRef);
+        Assert.Contains(vm.EnvVarRows, r => r.Key == "SITE_URL" && r.Value == "https://example.com" && !r.IsSecretRef);
+        Assert.Contains(vm.EnvVarRows, r => r.Key == "DB_PASSWORD" && r.Value == "${secret:app/prod/DB_PASSWORD}" && r.IsSecretRef);
+        Assert.Contains(vm.EnvVarRows, r => r.Key == "DATABASE_URL" && r.Value == "${secret:app/prod/DATABASE_URL}" && r.IsSecretRef);
+        Assert.Equal("SuperSecretLocalPass!123", await runtime.Vault.GetSecretAsync("app/prod/DB_PASSWORD", false, ct));
+        Assert.Equal("postgres://u:urlpass123@pg/db", await runtime.Vault.GetSecretAsync("app/prod/DATABASE_URL", false, ct));
+        Assert.DoesNotContain("SuperSecretLocalPass!123", vm.EnvRenderedPreview, StringComparison.Ordinal);
+        Assert.Contains("local", vm.EnvParamsSourceStatus, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
