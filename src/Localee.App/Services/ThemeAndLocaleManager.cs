@@ -6,6 +6,10 @@ namespace Localee.App.Services;
 
 public static class ThemeAndLocaleManager
 {
+    public static string CurrentTheme { get; private set; } = "Dark";
+
+    public static event Action<string> ThemeApplied;
+
     public static void ApplyTheme(string themeName)
     {
         var app = System.Windows.Application.Current;
@@ -14,9 +18,12 @@ public static class ThemeAndLocaleManager
             return;
         }
 
-        var normalized = string.Equals(themeName, "Light", StringComparison.OrdinalIgnoreCase) ? "LightTheme" : "DarkTheme";
+        var isLight = string.Equals(themeName, "Light", StringComparison.OrdinalIgnoreCase);
+        var normalized = isLight ? "LightTheme" : "DarkTheme";
+        CurrentTheme = isLight ? "Light" : "Dark";
         var uri = new Uri($"Resources/Themes/{normalized}.xaml", UriKind.Relative);
         ReplaceDictionary(app.Resources, "/Themes/", uri);
+        ThemeApplied?.Invoke(CurrentTheme);
     }
 
     public static void ApplyLanguage(string language)

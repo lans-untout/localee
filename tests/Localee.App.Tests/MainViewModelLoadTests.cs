@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -192,11 +193,171 @@ public sealed class MainViewModelLoadTests : IDisposable
         Assert.True(await runtime.AppLock.VerifyPasswordAsync("Secret#123", ct));
     }
 
+    [Fact]
+    public async Task ReleaseBoardShowsAllEnvironmentsDeployedVersionsAndDeploySheet()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_tempDir);
+        var wsStore = new JsonWorkspaceStore(paths);
+        await wsStore.SaveAsync(new Workspace
+        {
+            Servers = [new ServerDefinition { Id = "srv-1", Host = "10.0.0.1" }],
+            Apps = [new AppDefinition { Id = "app-a", Name = "App A", GitHubRepo = "lans-untout/app-a" }],
+            Environments =
+            [
+                new EnvironmentDefinition
+                {
+                    Id = "app-a@prod",
+                    AppId = "app-a",
+                    ServerId = "srv-1",
+                    Name = "prod",
+                    CurrentRelease = new ReleaseRecord
+                    {
+                        Tag = "v1.4.2",
+                        Digests = new Dictionary<string, string> { ["api"] = "sha256:11112222333344445555666677778888" },
+                        DeployedAtUtc = DateTimeOffset.UtcNow.AddDays(-2)
+                    },
+                    ReleaseHistory = [new ReleaseRecord { Tag = "v1.4.1" }]
+                },
+                new EnvironmentDefinition
+                {
+                    Id = "app-a@staging",
+                    AppId = "app-a",
+                    ServerId = "srv-1",
+                    Name = "staging",
+                    CurrentRelease = new ReleaseRecord
+                    {
+                        Tag = "v1.5.0-rc.1",
+                        Digests = new Dictionary<string, string> { ["api"] = "sha256:99990000111122223333444455556666" },
+                        DeployedAtUtc = DateTimeOffset.UtcNow.AddHours(-5)
+                    },
+                    ReleaseHistory = [new ReleaseRecord { Tag = "v1.4.2" }]
+                }
+            ]
+        }, null, ct);
+
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        await vm.InitializeAsync();
+
+        Assert.Equal(2, vm.ReleaseEnvironments.Count);
+        var prod = vm.ReleaseEnvironments.Single(e => e.Name == "prod");
+        Assert.Equal("v1.4.2", prod.DeployedTag);
+        Assert.StartsWith("sha256:", prod.DigestText, StringComparison.Ordinal);
+        Assert.True(prod.CanRollback);
+        Assert.Contains("v1.4.1", prod.RollbackText, StringComparison.Ordinal);
+
+        Assert.Contains(vm.ReleaseVersionRows, r => r.Tag == "v1.4.2");
+        Assert.Contains(vm.ReleaseVersionRows, r => r.Tag == "v1.5.0-rc.1");
+        var v142Row = vm.ReleaseVersionRows.Single(r => r.Tag == "v1.4.2");
+        Assert.True(v142Row.Cells.Single(c => c.EnvName == "prod").IsDeployed);
+        Assert.False(v142Row.Cells.Single(c => c.EnvName == "staging").IsDeployed);
+
+        vm.SelectDeployCellCommand.Execute(v142Row.Cells.Single(c => c.EnvName == "staging"));
+        Assert.True(vm.IsDeploySheetVisible);
+        Assert.Equal("staging", vm.SheetEnvName);
+        Assert.Equal("v1.4.2", vm.SheetTargetTag);
+        Assert.Contains("→", vm.SheetFlowText, StringComparison.Ordinal);
+        Assert.True(vm.IsSheetConfigDiffAvailable);
+        Assert.Equal("app-a@prod", vm.SheetPromotionSourceEnvId);
+
+        vm.VersionSearchText = "v1.4";
+        Assert.Single(vm.VisibleReleaseVersions);
+        Assert.Equal("v1.4.2", vm.VisibleReleaseVersions[0].Tag);
+        vm.VersionSearchText = string.Empty;
+        Assert.Equal(2, vm.VisibleReleaseVersions.Count);
+
+        vm.CloseDeploySheetCommand.Execute(null);
+        Assert.False(vm.IsDeploySheetVisible);
+
+        var stagingCard = vm.ReleaseEnvironments.Single(e => e.Name == "staging");
+        vm.SelectReleaseEnvironmentCommand.Execute(stagingCard);
+        Assert.Equal("staging", vm.SelectedEnvironment.Name);
+        Assert.True(vm.ReleaseEnvironments.Single(e => e.Name == "staging").IsSelected);
+    }
+
+    [Fact]
+    public async Task GitHubTokenIsStoredGloballyInVaultForAllApps()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_tempDir);
+        var wsStore = new JsonWorkspaceStore(paths);
+        await wsStore.SaveAsync(new Workspace
+        {
+            Servers = [new ServerDefinition { Id = "srv-1", Host = "10.0.0.1" }],
+            Apps = [new AppDefinition { Id = "app-a", Name = "App A", GitHubRepo = "lans-untout/app-a" }],
+            Environments = [new EnvironmentDefinition { Id = "app-a@prod", AppId = "app-a", ServerId = "srv-1", Name = "prod", DeployPath = "/srv/a" }]
+        }, null, ct);
+
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        await vm.InitializeAsync();
+
+        vm.OpenAppSettingsCommand.Execute(null);
+        Assert.True(vm.IsAppSettingsOpen);
+        Assert.False(await vm.SaveGitHubTokenAsync(string.Empty));
+        Assert.True(await vm.SaveGitHubTokenAsync("classic-pat-123"));
+
+        Assert.Equal("classic-pat-123", await runtime.Vault.GetSecretAsync("global/GITHUB_TOKEN", false, ct));
+        Assert.Contains("global/GITHUB_TOKEN", vm.AppCredentialsStatus, StringComparison.Ordinal);
+        Assert.Contains("Saved", vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+
+        vm.CloseAppSettingsCommand.Execute(null);
+        Assert.False(vm.IsAppSettingsOpen);
+    }
+
+    [Fact]
+    public async Task SelectingAppWithoutEnvironmentsClearsReleaseBoard()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_tempDir);
+        var wsStore = new JsonWorkspaceStore(paths);
+        await wsStore.SaveAsync(new Workspace
+        {
+            Servers = [new ServerDefinition { Id = "srv-1", Host = "10.0.0.1" }],
+            Apps =
+            [
+                new AppDefinition { Id = "app-a", Name = "App A" },
+                new AppDefinition { Id = "untout-yeux", Name = "untout-yeux" }
+            ],
+            Environments =
+            [
+                new EnvironmentDefinition { Id = "app-a@prod", AppId = "app-a", ServerId = "srv-1", Name = "prod", DeployPath = "/srv/a" }
+            ]
+        }, null, ct);
+
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        await vm.InitializeAsync();
+        Assert.NotEmpty(vm.ReleaseEnvironments);
+
+        vm.SelectedApp = vm.Apps.Single(a => a.Id == "untout-yeux");
+
+        Assert.Null(vm.SelectedEnvironment);
+        Assert.Empty(vm.ReleaseEnvironments);
+        Assert.Empty(vm.VisibleReleaseVersions);
+        Assert.Contains("untout-yeux", vm.ReleaseAppTitle, StringComparison.Ordinal);
+        Assert.Contains("No environments", vm.ReleaseBoardStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
     public void Dispose()
     {
-        if (Directory.Exists(_tempDir))
+        if (!Directory.Exists(_tempDir))
         {
-            Directory.Delete(_tempDir, recursive: true);
+            return;
+        }
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_tempDir, recursive: true);
+                return;
+            }
+            catch (IOException)
+            {
+                System.Threading.Thread.Sleep(50);
+            }
         }
     }
 }

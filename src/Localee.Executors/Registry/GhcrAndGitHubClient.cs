@@ -37,7 +37,12 @@ public sealed class GhcrRegistryClient : IRegistryClient
         }
 
         using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"GHCR request for '{imageRepository}' failed with HTTP {(int)resp.StatusCode}. " +
+                "Check the Localee token in Releases → Settings (classic PAT with repo + read:packages).");
+        }
 
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(json);

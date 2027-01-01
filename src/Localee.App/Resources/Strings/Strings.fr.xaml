@@ -26,6 +26,7 @@
     <sys:String x:Key="BtnRollback">Restaurer</sys:String>
     <sys:String x:Key="BtnLock">Verrouiller</sys:String>
     <sys:String x:Key="BtnUnlock">Déverrouiller</sys:String>
+    <sys:String x:Key="BtnWindowsHello">Utiliser empreinte / Windows Hello</sys:String>
     <sys:String x:Key="BtnSetPassword">Définir le mot de passe</sys:String>
     <sys:String x:Key="LblConfirmPassword">Confirmer le mot de passe</sys:String>
     <sys:String x:Key="LblAuthSetupTitle">Protéger Localee</sys:String>

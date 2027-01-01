@@ -44,6 +44,7 @@ public sealed class ServerDefinition
     public string HostKeyAlgorithm { get; set; }
     public string HostKeyFingerprintSha256 { get; set; }
     public string JumpHostId { get; set; }
+    public string HetznerServerId { get; set; } // optional Hetzner Cloud server ID for API metrics without SSH
     public List<string> Tags { get; set; } = [];
     public string Notes { get; set; }
 }
@@ -55,6 +56,8 @@ public sealed class AppDefinition
     public string SettingsSchema { get; set; } = "compose-app/v1";
     public string GitHubRepo { get; set; } // e.g. "lans-untout/kissidougou" (for read-only release notes)
     public string LocalRepoPath { get; set; } // optional local checkout (fallback source for .env files)
+    public string GhcrTokenSecretRef { get; set; } // optional app-wide GHCR token secret reference
+    public string GitHubTokenSecretRef { get; set; } // optional app-wide GitHub token secret reference
     public List<string> DependsOnAppIds { get; set; } = [];
     public List<string> DeploySteps { get; set; } = ["preflight", "backup", "pull", "up", "wait-healthy", "smoke", "prune"];
     public List<CustomStepDefinition> CustomSteps { get; set; } = [];

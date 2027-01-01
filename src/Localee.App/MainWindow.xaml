@@ -1,6 +1,7 @@
 <Window x:Class="Localee.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Localee.App.Controls"
         Title="{DynamicResource AppTitle}"
         Width="1280" Height="820" MinWidth="1060" MinHeight="660"
         WindowStartupLocation="CenterScreen"
@@ -16,50 +17,39 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="196"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
 
-        <!-- Header: context selectors and run controls -->
-        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8">
+        <!-- Header: app context, alerts, settings -->
+        <Border Grid.Row="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <TextBlock Text="Localee" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <ComboBox ItemsSource="{Binding Apps}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedApp}" Width="170" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Application"/>
-                    <ComboBox ItemsSource="{Binding FilteredEnvironments}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedEnvironment}" Width="110" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Environment"/>
+                    <ComboBox ItemsSource="{Binding Apps}" DisplayMemberPath="Id" SelectedItem="{Binding SelectedApp}" Width="180" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Application"/>
                     <Button Content="{DynamicResource BtnRefresh}" Command="{Binding RefreshAllCommand}" VerticalAlignment="Center"/>
                     <ProgressBar Width="80" Height="4" IsIndeterminate="True" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
                     <TextBlock Text="{Binding ActiveOperation}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" Padding="9,5" ToolTip="Settings" Command="{Binding NavigateCommand}" CommandParameter="settings" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Button Command="{Binding OpenNotificationsCommand}" ToolTip="Notifications" Padding="8,5" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Grid Width="20" Height="17">
+                            <TextBlock Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource DangerBrush}" CornerRadius="8" MinWidth="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="4,0" Margin="0,-7,-8,0" Visibility="{Binding HasUnreadAlerts, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding UnreadAlertBadgeText}" Foreground="White" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" Padding="9,5" ToolTip="Settings" Command="{Binding OpenOverlayCommand}" CommandParameter="settings" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Button Content="{DynamicResource BtnCancel}" Command="{Binding CancelRunCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Margin="0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- Single flat navigation -->
-        <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="8,10">
-            <StackPanel>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavStatus}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=status, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="status" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavDeploy}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=deploy, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="deploy" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavParameters}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=parameters, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="parameters" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavLogs}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=logs, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="logs" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavSecrets}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=secrets, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="secrets" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavAudit}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=audit, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="audit" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavOperations}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=operations, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="operations" Style="{StaticResource SidebarNavStyle}"/>
-                <RadioButton GroupName="SidebarNav" Content="{DynamicResource NavSettings}" IsChecked="{Binding CurrentNavKey, Converter={StaticResource NavEquals}, ConverterParameter=settings, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="settings" Style="{StaticResource SidebarNavStyle}"/>
-            </StackPanel>
-        </Border>
-
-        <!-- Page content -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16,14">
+        <!-- Single releases window -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="16,14">
             <ContentControl Content="{Binding CurrentPage}"/>
         </ScrollViewer>
 
         <!-- Collapsible console -->
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource ConsoleBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{DynamicResource ConsoleBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0">
             <DockPanel>
                 <Border DockPanel.Dock="Top" Background="{DynamicResource BgSidebar}" Padding="6,3">
                     <DockPanel>
@@ -83,15 +73,83 @@
         </Border>
 
         <!-- Status bar -->
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
+        <Border Grid.Row="3" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="10,4">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding VaultModeText}" Foreground="{DynamicResource TextMuted}" Margin="12,0,0,0"/>
                 <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
 
+        <!-- Scoped tool overlay -->
+        <Border x:Name="MainOverlay" Grid.RowSpan="4" Background="{DynamicResource BgPrimary}" Visibility="Collapsed" RenderTransformOrigin="1,0" Panel.ZIndex="20">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="MainOverlayScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
+            <DockPanel Margin="18,14,18,12">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseOverlayCommand}" Style="{StaticResource PrimaryButton}" Margin="0"/>
+                    <TextBlock Text="{Binding OverlayTitle}" Style="{StaticResource H1Style}" Margin="0"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ContentControl Content="{Binding CurrentOverlayPage}"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Notifications overlay -->
+        <Border x:Name="NotificationsOverlay" Grid.RowSpan="4" Background="{DynamicResource BgPrimary}" Visibility="Collapsed" RenderTransformOrigin="1,0" Panel.ZIndex="21">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="NotificationsOverlayScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
+            <DockPanel Margin="18,14,18,12">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Mark all read" Command="{Binding MarkAllNotificationsReadCommand}" Margin="0,0,6,0"/>
+                        <Button Content="Close" Command="{Binding CloseNotificationsCommand}" Margin="0"/>
+                    </StackPanel>
+                    <TextBlock Text="Notifications" Style="{StaticResource H1Style}" Margin="0"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Warnings and errors across all apps. Click an alert to open that app's status." Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding NotificationHistory}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.OpenNotificationCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                        CommandParameter="{Binding}"
+                                        HorizontalContentAlignment="Stretch"
+                                        Padding="10,7"
+                                        Margin="0,0,0,5">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TimestampUtc, StringFormat=yyyy-MM-dd HH:mm}" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="9" Height="9" CornerRadius="5" Background="{Binding Severity, Converter={StaticResource SeverityToBrush}}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Text="{Binding Severity}" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" Margin="8,0,0,0" FontSize="11"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Message}" Style="{StaticResource MutedText}" Margin="16,2,0,0"/>
+                                        <TextBlock Text="{Binding EnvironmentId}" Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="16,1,0,0"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Single light segment running clockwise around the window border while an operation/scan is running -->
+        <controls:PerimeterRunner Grid.RowSpan="4"
+                                  IsActive="{Binding IsBusy}"
+                                  Stroke="{DynamicResource AccentBrush}"
+                                  StrokeThickness="2"
+                                  Opacity="0.85"
+                                  IsHitTestVisible="False"
+                                  Panel.ZIndex="60"/>
+
         <!-- Lock overlay -->
-        <Grid Grid.RowSpan="4" Grid.ColumnSpan="2" Background="#F2000000" Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}">
+        <Grid Grid.RowSpan="4" Background="#F2000000" Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}" Panel.ZIndex="50">
             <Border Width="460" VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource CardStyle}" Padding="24">
                 <StackPanel>
                     <TextBlock Text="{DynamicResource LblAuthSetupTitle}" Style="{StaticResource H1Style}" Visibility="{Binding IsAuthSetupRequired, Converter={StaticResource BoolToVis}}"/>
@@ -105,6 +163,7 @@
                     </StackPanel>
                     <Button Content="{DynamicResource BtnSetPassword}" Click="OnUnlockClick" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Visibility="{Binding IsAuthSetupRequired, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="{DynamicResource BtnUnlock}" Click="OnUnlockClick" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Visibility="{Binding IsAuthSetupRequired, Converter={StaticResource InverseBoolToVis}}"/>
+                    <Button Content="{DynamicResource BtnWindowsHello}" Click="OnWindowsHelloClick" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsWindowsHelloAvailable, Converter={StaticResource BoolToVis}}"/>
                     <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>

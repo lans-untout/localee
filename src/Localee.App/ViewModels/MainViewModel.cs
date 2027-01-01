@@ -55,6 +55,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource _logCts;
     private bool _uiReady;
     private bool _initialized;
+    private bool _disposed;
     private readonly string _logFilePath;
 
     public LocaleeRuntime Runtime => _runtime;
@@ -72,7 +73,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedAppChanged(AppDefinition value)
     {
+        IsDeploySheetVisible = false;
         RebuildFilteredEnvironments();
+        ResetGitHubActionsForApp(value);
+        if (AutoScanEnabled && _uiReady && !IsLocked && IsVaultUnlocked)
+        {
+            _ = RefreshSelectedAppDataAsync(false);
+        }
     }
 
     private void RebuildFilteredEnvironments()
@@ -96,6 +103,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             WorkspaceSummaryText = $"Workspace loaded: {Apps.Count} app(s) · {Environments.Count} environment(s) · {Servers.Count} server(s) · {SelectedApp?.Id ?? "-"} → {FilteredEnvironments.Count} env(s) ({string.Join(", ", FilteredEnvironments.Select(e => e.Name))}).";
         }
+
+        RebuildReleaseBoard();
     }
     public ObservableCollection<string> LiveLog { get; } = [];
     public ObservableCollection<ContainerStatus> Containers { get; } = [];
@@ -123,7 +132,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PreflightCheckResult> PreflightChecks { get; } = [];
 
     [ObservableProperty]
-    private string _currentNavKey = "status";
+    private string _currentNavKey = "deploy";
 
     [ObservableProperty]
     private PageViewModelBase _currentPage;
@@ -142,6 +151,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isAuthSetupRequired;
+
+    [ObservableProperty]
+    private bool _isWindowsHelloAvailable;
 
     [ObservableProperty]
     private string _vaultModeText = "Vault locked";
@@ -218,7 +230,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ["settings"] = new SettingsPage(this)
         };
 
-        CurrentPage = _pages["status"];
+        CurrentPage = _pages["deploy"];
         AppSettings = settings ?? new AppSettings();
         ApplySettingsToFormFields(AppSettings);
         _logFilePath = Path.Combine(runtime.Paths.LogsDirectory, $"app-{DateTime.UtcNow:yyyyMMdd}.log");
@@ -234,6 +246,59 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusMessage = IsAuthSetupRequired
             ? "Create an app password to protect Localee."
             : "Enter your app password to unlock Localee.";
+        _ = RefreshWindowsHelloAvailabilityAsync();
+    }
+
+    public async Task RefreshWindowsHelloAvailabilityAsync()
+    {
+        if (IsAuthSetupRequired || !_runtime.AppLock.HasPassword)
+        {
+            IsWindowsHelloAvailable = false;
+            return;
+        }
+
+        IsWindowsHelloAvailable = await WindowsHelloAuthService.IsAvailableAsync().ConfigureAwait(true);
+    }
+
+    public async Task<bool> SubmitWindowsHelloAuthAsync(IntPtr windowHandle)
+    {
+        if (IsAuthSetupRequired || !_runtime.AppLock.HasPassword)
+        {
+            StatusMessage = "Set an app password first.";
+            return false;
+        }
+
+        var verified = await WindowsHelloAuthService.VerifyAsync(windowHandle, "Unlock Localee").ConfigureAwait(true);
+        if (!verified)
+        {
+            StatusMessage = "Fingerprint / Windows Hello verification was not completed.";
+            return false;
+        }
+
+        try
+        {
+            IsLocked = false;
+            if (!_initialized)
+            {
+                await InitializeAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                await UnlockVaultAfterAuthAsync(null).ConfigureAwait(true);
+                if (IsVaultUnlocked)
+                {
+                    await RefreshSecretsAsync().ConfigureAwait(true);
+                }
+            }
+
+            StatusMessage = "Unlocked.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Unlock failed: {_runtime.Redactor.Redact(ex.Message)}";
+            return false;
+        }
     }
 
     public async Task InitializeAsync(string vaultPassword = null)
@@ -248,6 +313,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedEnvironment is not null)
         {
             _ = AutoPullEnvFromServerAsync(SelectedEnvironment);
+        }
+
+        if (AutoScanEnabled && SelectedApp is not null && !IsBusy)
+        {
+            await AutoRefreshSelectedAppAsync().ConfigureAwait(true);
         }
     }
 
@@ -309,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 await _runtime.AppLock.SetPasswordAsync(password).ConfigureAwait(true);
                 IsAuthSetupRequired = false;
+                await RefreshWindowsHelloAvailabilityAsync().ConfigureAwait(true);
             }
             else
             {
@@ -354,10 +425,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RefreshVaultModeText();
         StatusMessage = reason ?? "Localee is locked. Enter your app password to continue.";
         AppendLog(">>> App locked (" + (reason ?? "manual lock") + ")");
+        _ = RefreshWindowsHelloAvailabilityAsync();
     }
 
     public void Dispose()
     {
+        _disposed = true;
         _runtime.Notifications.NotificationAdded -= OnNotificationAdded;
         _envPullCts?.Cancel();
         _envPullCts?.Dispose();
@@ -383,8 +456,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task RefreshAllAsync()
     {
+        if (AutoScanEnabled)
+        {
+            await SyncGitHubAppsAsync().ConfigureAwait(true);
+        }
+
         await RefreshAllDataAsync().ConfigureAwait(true);
         await RefreshRunsAndAuditAsync().ConfigureAwait(true);
+        if (AutoScanEnabled)
+        {
+            await RefreshSelectedAppDataAsync(false).ConfigureAwait(true);
+        }
     }
 
     [RelayCommand]
@@ -411,6 +493,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task RefreshAllDataAsync()
     {
+        var previousAppId = SelectedApp?.Id;
         var ws = await _runtime.WorkspaceStore.LoadAsync().ConfigureAwait(true);
 
         Environments.Clear();
@@ -442,7 +525,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Templates.Add(t);
         }
 
-        var previousAppId = SelectedApp?.Id;
         SelectedApp = Apps.FirstOrDefault(a => !string.IsNullOrWhiteSpace(previousAppId) && string.Equals(a.Id, previousAppId, StringComparison.OrdinalIgnoreCase))
             ?? Apps.FirstOrDefault();
         RebuildFilteredEnvironments();
@@ -503,6 +585,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             NotificationHistory.Add(n);
         }
 
+        UpdateUnreadAlerts();
         RefreshEnvScopedCollections();
         RebuildDashboardRows();
     }
@@ -598,11 +681,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 NotificationHistory.RemoveAt(NotificationHistory.Count - 1);
             }
+
+            UpdateUnreadAlerts();
         }));
     }
 
     public void AppendLog(string line)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         var safe = _runtime.Redactor.Redact(line ?? string.Empty);
         _allLogLines.Add(safe);
         if (_allLogLines.Count > MaxLiveLogLines)
@@ -765,6 +855,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _operationCts?.Dispose();
             _operationCts = null;
             await RefreshRunsAndAuditAsync().ConfigureAwait(true);
+            if (_pendingSelectedAppRefresh)
+            {
+                _pendingSelectedAppRefresh = false;
+                _ = RefreshSelectedAppDataAsync(false);
+            }
         }
     }
 

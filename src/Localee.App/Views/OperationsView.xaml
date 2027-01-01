@@ -1,19 +1,95 @@
 <UserControl x:Class="Localee.App.Views.OperationsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:views="clr-namespace:Localee.App.Views">
-    <TabControl>
-        <TabItem Header="Backups &amp; DB">
-            <views:BackupsDbView/>
-        </TabItem>
-        <TabItem Header="Bootstrap &amp; Fleet">
-            <views:BootstrapFleetView/>
-        </TabItem>
-        <TabItem Header="Inventory &amp; Templates">
-            <views:InventoryView/>
-        </TabItem>
-        <TabItem Header="Tunnels &amp; Commands">
-            <views:ToolsView/>
-        </TabItem>
-    </TabControl>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Build new version" Style="{StaticResource H2Style}"/>
+                <TextBlock Text="{Binding Main.GitHubRepoText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                <WrapPanel>
+                    <TextBlock Text="Git ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.BuildRef}" Width="130" ToolTip="Branch or tag to build"/>
+                    <TextBlock Text="Workflow:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding Main.Workflows}" DisplayMemberPath="DisplayName" SelectedItem="{Binding Main.SelectedWorkflow}" Width="210" ToolTip="GitHub Actions workflow"/>
+                    <Button Content="Load actions" Command="{Binding Main.RefreshGitHubActionsCommand}"/>
+                    <Button Content="Open Actions Page" Command="{Binding Main.OpenGitHubActionsPageCommand}"/>
+                    <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding Main.GitHubActionsStatus}" Style="{StaticResource MutedText}"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Create new environment" Style="{StaticResource H2Style}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Environment ID" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Main.NewEnvId}" ToolTip="e.g. untout-yeux@prod"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="App" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                    <ComboBox Grid.Row="0" Grid.Column="3" ItemsSource="{Binding Main.Apps}" DisplayMemberPath="Id" SelectedValuePath="Id" SelectedValue="{Binding Main.NewEnvAppId}"/>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Server" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Main.Servers}" DisplayMemberPath="Id" SelectedValuePath="Id" SelectedValue="{Binding Main.NewEnvServerId}"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Deploy path" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Main.NewEnvDeployPath}" ToolTip="Absolute Unix path"/>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Compose project" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Main.NewEnvComposeProject}"/>
+                    <TextBlock Grid.Row="2" Grid.Column="2" Text="Compose file" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                    <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Main.NewEnvComposeFile}"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Env file" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Main.NewEnvEnvFile}"/>
+                    <TextBlock Grid.Row="3" Grid.Column="2" Text="Domains" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                    <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding Main.NewEnvDomains}" ToolTip="Comma separated"/>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Nginx upstream" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Main.NewEnvNginxUpstream}" ToolTip="e.g. http://127.0.0.1:8080"/>
+                    <TextBlock Grid.Row="4" Grid.Column="2" Text="Postgres database" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                    <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Main.NewEnvDatabase}"/>
+                </Grid>
+
+                <TextBlock Text="Docker images (service=ghcr.io/owner/repo per line)" Style="{StaticResource H2Style}" Margin="0,10,0,4"/>
+                <TextBox Text="{Binding Main.NewEnvImagesText}" AcceptsReturn="True" AcceptsTab="True" Height="52" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" ToolTip="Used to list available versions and inject image tags for deploys"/>
+
+                <DockPanel Margin="0,10,0,4">
+                    <Button DockPanel.Dock="Right" Content="Reload required keys" Command="{Binding Main.ReloadNewEnvVarKeysCommand}" Padding="8,2" FontSize="11" Margin="0"/>
+                    <TextBlock Text="Environment variables &amp; secrets (KEY=VALUE per line)" Style="{StaticResource H2Style}" Margin="0"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Main.NewEnvVarsStatus}" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding Main.NewEnvVarsText}" AcceptsReturn="True" AcceptsTab="True" Height="170" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                <Button Content="Create environment" Command="{Binding Main.AddEnvironmentFromFormCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Init jobs" Style="{StaticResource H2Style}"/>
+                <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,6">
+                    <Run Text="Environment: "/>
+                    <Run Text="{Binding Main.SelectedEnvironment.Name, Mode=OneWay, TargetNullValue=(none), FallbackValue=(none)}"/>
+                </TextBlock>
+                <WrapPanel>
+                    <CheckBox Content="Resume (skip steps already done on the server)" IsChecked="{Binding Main.BootstrapResume}"/>
+                    <Button Content="Init dry-run" Command="{Binding Main.BootstrapDryRunCommand}"/>
+                    <Button Content="Trigger Init jobs" Command="{Binding Main.BootstrapExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBlock Text="Runs the environment initialization pipeline: DNS preflight, baseline audit, directories, .env, Postgres role/database, network, nginx site, initial deploy, certbot and systemd timers." Style="{StaticResource MutedText}"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
 </UserControl>

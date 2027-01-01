@@ -30,6 +30,7 @@ public partial class App : System.Windows.Application
             ThemeAndLocaleManager.ApplyLanguage(settings.Language);
 
             _viewModel = new MainViewModel(_runtime, settings);
+            _viewModel.AutoScanEnabled = true;
             _viewModel.BeginLocked();
 
             _mainWindow = new MainWindow(_viewModel);

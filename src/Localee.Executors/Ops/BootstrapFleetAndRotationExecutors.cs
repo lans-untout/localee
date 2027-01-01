@@ -695,6 +695,8 @@ public sealed class LocaleeRuntime : IAsyncDisposable
     public GhcrRegistryClient RegistryClient { get; }
     public GitHubReleaseNotesClient ReleaseNotesClient { get; }
     public GitHubActionsClient GitHubActionsClient { get; }
+    public GitHubRepositoryClient GitHubRepositoryClient { get; }
+    public HetznerCloudClient HetznerCloudClient { get; }
     public DockerComposeExecutor ComposeExecutor { get; }
     public ConfigManager ConfigManager { get; }
     public SystemdTimerManager TimerManager { get; }
@@ -736,6 +738,8 @@ public sealed class LocaleeRuntime : IAsyncDisposable
         RegistryClient = new GhcrRegistryClient();
         ReleaseNotesClient = new GitHubReleaseNotesClient();
         GitHubActionsClient = new GitHubActionsClient();
+        GitHubRepositoryClient = new GitHubRepositoryClient();
+        HetznerCloudClient = new HetznerCloudClient();
 
         ComposeExecutor = new DockerComposeExecutor();
         ConfigManager = new ConfigManager(SnapshotStore, RunStore);

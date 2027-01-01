@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Localee.App.Services;
+using Localee.Core.Diff;
 using Localee.Core.Models;
 using Localee.Core.Pipeline;
 using Localee.Core.Security;
@@ -120,6 +122,182 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _newEnvDatabase = string.Empty;
+
+    [ObservableProperty]
+    private string _newEnvVarsText = string.Empty;
+
+    [ObservableProperty]
+    private string _newEnvVarsStatus = "Select an app to load its required environment keys.";
+
+    [ObservableProperty]
+    private string _newEnvImagesText = string.Empty;
+
+    partial void OnNewEnvAppIdChanged(string value)
+    {
+        LoadNewEnvRequiredVars(value);
+    }
+
+    [RelayCommand]
+    private void ReloadNewEnvVarKeys()
+    {
+        LoadNewEnvRequiredVars(NewEnvAppId);
+    }
+
+    private void LoadNewEnvRequiredVars(string appId)
+    {
+        var keys = new List<string>();
+        string source = null;
+        var app = Apps.FirstOrDefault(a => string.Equals(a.Id, appId, StringComparison.OrdinalIgnoreCase));
+        if (app is not null)
+        {
+            foreach (var key in app.SchemaFields.Keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key) && !keys.Contains(key, StringComparer.Ordinal))
+                {
+                    keys.Add(key);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(app.LocalRepoPath) && Directory.Exists(app.LocalRepoPath))
+            {
+                var candidates = new[] { ".env.example", ".env.sample", ".env.template", ".env.prod", ".env" };
+                foreach (var name in candidates)
+                {
+                    var path = Path.Combine(app.LocalRepoPath, name);
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var doc = DotEnvDocument.Parse(File.ReadAllText(path));
+                        foreach (var entry in doc.Entries)
+                        {
+                            if (!string.IsNullOrWhiteSpace(entry.Key) && !keys.Contains(entry.Key, StringComparer.Ordinal))
+                            {
+                                keys.Add(entry.Key);
+                            }
+                        }
+
+                        source = name;
+                        break;
+                    }
+                    catch
+                    {
+                        // Ignore unreadable template and try the next candidate.
+                    }
+                }
+            }
+        }
+
+        NewEnvVarsText = string.Join(Environment.NewLine, keys.Select(k => k + "="));
+        NewEnvVarsStatus = keys.Count == 0
+            ? "No .env template found for this app. Enter KEY=VALUE lines manually (one per line)."
+            : $"Loaded {keys.Count} key(s) from {(source is null ? "app schema" : source)}. Enter values; sensitive keys are stored in the vault (blank = generated CSPRNG).";
+        var repoSlug = app?.GitHubRepo?.Trim().Trim('/');
+        NewEnvImagesText = !string.IsNullOrWhiteSpace(repoSlug) && repoSlug.Contains('/', StringComparison.Ordinal)
+            ? $"app=ghcr.io/{repoSlug}"
+            : string.Empty;
+    }
+
+    private static Dictionary<string, string> ParseImageRepositories(string text)
+    {
+        var images = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var lines = (text ?? string.Empty).Split(
+            ['\r', '\n'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var line in lines)
+        {
+            if (line.StartsWith('#') || line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var eq = line.IndexOf('=');
+            var service = eq > 0 ? line[..eq].Trim() : "app";
+            var repo = eq > 0 ? line[(eq + 1)..].Trim() : line.Trim();
+            if (string.IsNullOrWhiteSpace(service) || string.IsNullOrWhiteSpace(repo))
+            {
+                continue;
+            }
+
+            images[service] = repo;
+        }
+
+        return images;
+    }
+
+    private async Task<(int Count, int Secrets)> ApplyNewEnvVariablesAsync(EnvironmentDefinition env, CancellationToken ct)
+    {
+        var lines = (NewEnvVarsText ?? string.Empty).Split(
+            ['\r', '\n'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var count = 0;
+        var secrets = 0;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith('#') || line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var eq = line.IndexOf('=');
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var key = line[..eq].Trim();
+            var value = line[(eq + 1)..].Trim();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            if (SecretReferences.ExtractAllIds(value).Count > 0)
+            {
+                env.Settings.EnvVars[key] = value;
+                count++;
+                continue;
+            }
+
+            if (IsSensitiveKey(key))
+            {
+                if (!IsVaultUnlocked)
+                {
+                    throw new InvalidOperationException("Vault is locked; unlock it to store environment secrets.");
+                }
+
+                var secretId = $"{env.AppId}/{env.Name}/{key}";
+                var secretValue = string.IsNullOrWhiteSpace(value)
+                    ? SecretGenerator.Generate(36, SecretCharset.Alphanumeric)
+                    : value;
+                await _runtime.Vault.SetSecretAsync(
+                    secretId,
+                    secretValue,
+                    new SecretMetadata
+                    {
+                        Id = secretId,
+                        Scope = $"env:{env.Id}",
+                        Description = $"Created for {env.Id} {key}"
+                    },
+                    "created with environment",
+                    ct).ConfigureAwait(true);
+                _runtime.Redactor.RegisterSecret(secretId, secretValue);
+                env.Settings.EnvVars[key] = SecretReferences.Format(secretId);
+                secrets++;
+            }
+            else
+            {
+                env.Settings.EnvVars[key] = value;
+            }
+
+            count++;
+        }
+
+        return (count, secrets);
+    }
 
     [ObservableProperty]
     private bool _bootstrapResume;
@@ -803,11 +981,30 @@ public sealed partial class MainViewModel
                 env.BackupPolicy.Databases.Add(NewEnvDatabase.Trim());
             }
 
+            foreach (var image in ParseImageRepositories(NewEnvImagesText))
+            {
+                env.Images[image.Key] = image.Value;
+            }
+
+            var (varCount, secretCount) = await ApplyNewEnvVariablesAsync(env, ct).ConfigureAwait(true);
             ws.Environments.Add(env);
             await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
             await RefreshAllDataAsync().ConfigureAwait(true);
+            if (AutoScanEnabled)
+            {
+                _pendingSelectedAppRefresh = true;
+            }
+            if (!string.IsNullOrWhiteSpace(NewEnvAppId))
+            {
+                var newApp = Apps.FirstOrDefault(a => string.Equals(a.Id, NewEnvAppId, StringComparison.OrdinalIgnoreCase));
+                if (newApp is not null && !ReferenceEquals(SelectedApp, newApp))
+                {
+                    SelectedApp = newApp;
+                }
+            }
+
             SelectedEnvironment = Environments.FirstOrDefault(e => string.Equals(e.Id, envId, StringComparison.OrdinalIgnoreCase));
-            return $"Added environment '{envId}' on server '{env.ServerId}' at '{env.DeployPath}'.";
+            return $"Added environment '{envId}' on server '{env.ServerId}' at '{env.DeployPath}' with {varCount} env var(s) ({secretCount} stored as vault secrets).";
         }).ConfigureAwait(true);
     }
 

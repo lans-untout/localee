@@ -320,6 +320,19 @@ public sealed class BaselineCheckItem
     public string Details { get; set; } = string.Empty;
 }
 
+public sealed class HetznerServerInfo
+{
+    public string ServerId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string PublicIpv4 { get; set; } = string.Empty;
+    public string ServerTypeName { get; set; } = string.Empty;
+    public int Cores { get; set; }
+    public int MemoryGb { get; set; }
+    public int DiskGb { get; set; }
+    public string Location { get; set; } = string.Empty;
+}
+
 public sealed class ServerBaselineReport
 {
     public string ServerId { get; set; } = string.Empty;
@@ -355,6 +368,16 @@ public sealed class ReleaseNotesDiff
     public int BehindBy { get; set; }
     public List<CommitSummary> Commits { get; set; } = [];
     public string Error { get; set; }
+}
+
+public sealed class GitHubRepositoryInfo
+{
+    public string Name { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string HtmlUrl { get; set; } = string.Empty;
+    public bool Archived { get; set; }
+    public bool Fork { get; set; }
 }
 
 public sealed class GitHubWorkflowInfo

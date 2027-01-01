@@ -3,20 +3,25 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Localee.App.Services;
 using Localee.App.ViewModels;
 
 namespace Localee.App;
 
 public partial class MainWindow : Window
 {
-    private static readonly string[] NavKeys = ["status", "deploy", "parameters", "logs", "secrets", "audit", "operations", "settings"];
-
     private readonly MainViewModel _viewModel;
     private readonly DispatcherTimer _idleTimer;
+    private readonly DispatcherTimer _infrastructureTimer;
     private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
     private bool _consoleExpanded;
+    private bool _helloPromptInProgress;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -26,6 +31,8 @@ public partial class MainWindow : Window
 
         _viewModel.LiveLog.CollectionChanged += OnLiveLogChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ThemeAndLocaleManager.ThemeApplied += OnThemeApplied;
+        SourceInitialized += (_, _) => ApplyTitleBarTheme(ThemeAndLocaleManager.CurrentTheme);
 
         _idleTimer = new DispatcherTimer
         {
@@ -34,11 +41,22 @@ public partial class MainWindow : Window
         _idleTimer.Tick += OnIdleTimerTick;
         _idleTimer.Start();
 
+        _infrastructureTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMinutes(5)
+        };
+        _infrastructureTimer.Tick += OnInfrastructureTimerTick;
+        _infrastructureTimer.Start();
+
         Loaded += (_, _) =>
         {
             if (_viewModel.IsLocked)
             {
                 LockPasswordBox.Focus();
+                if (_viewModel.IsWindowsHelloAvailable && !_viewModel.IsAuthSetupRequired)
+                {
+                    _ = PromptWindowsHelloAsync();
+                }
             }
             else
             {
@@ -63,6 +81,108 @@ public partial class MainWindow : Window
                 LockPasswordBox.Focus();
             }));
         }
+
+        if ((e.PropertyName == nameof(MainViewModel.IsWindowsHelloAvailable) ||
+             e.PropertyName == nameof(MainViewModel.IsLocked)) &&
+            _viewModel.IsLocked &&
+            _viewModel.IsWindowsHelloAvailable &&
+            !_viewModel.IsAuthSetupRequired)
+        {
+            _ = PromptWindowsHelloAsync();
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsOverlayOpen))
+        {
+            if (_viewModel.IsOverlayOpen)
+            {
+                ShowOverlay(MainOverlay, MainOverlayScale);
+            }
+            else
+            {
+                HideOverlay(MainOverlay, MainOverlayScale, () => _viewModel.IsOverlayOpen);
+            }
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsNotificationsOpen))
+        {
+            if (_viewModel.IsNotificationsOpen)
+            {
+                ShowOverlay(NotificationsOverlay, NotificationsOverlayScale);
+            }
+            else
+            {
+                HideOverlay(NotificationsOverlay, NotificationsOverlayScale, () => _viewModel.IsNotificationsOpen);
+            }
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsVaultUnlocked) && _viewModel.IsVaultUnlocked)
+        {
+            Dispatcher.BeginInvoke(new Action(TryRefreshAppStatus));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_viewModel.RefreshInfrastructureNowCommand.CanExecute(null))
+                {
+                    _viewModel.RefreshInfrastructureNowCommand.Execute(null);
+                }
+            }));
+        }
+    }
+
+    private void TryRefreshAppStatus()
+    {
+        if (_viewModel.IsLocked || _viewModel.IsBusy || _viewModel.SelectedApp is null || !_viewModel.AutoScanEnabled)
+        {
+            return;
+        }
+
+        _ = _viewModel.AutoRefreshSelectedAppAsync();
+    }
+
+    private static void ShowOverlay(Border overlay, ScaleTransform scale)
+    {
+        overlay.Visibility = Visibility.Visible;
+        var duration = new Duration(TimeSpan.FromMilliseconds(220));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.06, 1, duration) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.06, 1, duration) { EasingFunction = ease });
+    }
+
+    private static void HideOverlay(Border overlay, ScaleTransform scale, Func<bool> isOpen)
+    {
+        var startX = scale.ScaleX;
+        var startY = scale.ScaleY;
+        if (double.IsNaN(startX) || startX <= 0)
+        {
+            startX = 1;
+        }
+
+        if (double.IsNaN(startY) || startY <= 0)
+        {
+            startY = 1;
+        }
+
+        var duration = new Duration(TimeSpan.FromMilliseconds(170));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var animationX = new DoubleAnimation(startX, 0.06, duration) { EasingFunction = ease };
+        animationX.Completed += (_, _) =>
+        {
+            if (!isOpen())
+            {
+                overlay.Visibility = Visibility.Collapsed;
+            }
+        };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animationX);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(startY, 0.06, duration) { EasingFunction = ease });
+    }
+
+    private void OnThemeApplied(string theme)
+    {
+        ApplyTitleBarTheme(theme);
+    }
+
+    private void ApplyTitleBarTheme(string theme)
+    {
+        WindowThemeHelper.ApplyTitleBarTheme(this, !string.Equals(theme, "Light", StringComparison.OrdinalIgnoreCase));
     }
 
     private void OnToggleConsoleClick(object sender, RoutedEventArgs e)
@@ -113,6 +233,45 @@ public partial class MainWindow : Window
         _ = SubmitUnlockAsync();
     }
 
+    private void OnWindowsHelloClick(object sender, RoutedEventArgs e)
+    {
+        _ = PromptWindowsHelloAsync();
+    }
+
+    private async Task PromptWindowsHelloAsync()
+    {
+        if (_helloPromptInProgress ||
+            !_viewModel.IsWindowsHelloAvailable ||
+            _viewModel.IsAuthSetupRequired ||
+            !_viewModel.IsLocked)
+        {
+            return;
+        }
+
+        _helloPromptInProgress = true;
+        try
+        {
+            await Task.Delay(180).ConfigureAwait(true);
+            if (!_viewModel.IsLocked || _viewModel.IsAuthSetupRequired)
+            {
+                return;
+            }
+
+            var handle = new WindowInteropHelper(this).Handle;
+            var ok = await _viewModel.SubmitWindowsHelloAuthAsync(handle).ConfigureAwait(true);
+            if (ok)
+            {
+                LockPasswordBox.Password = string.Empty;
+                ConfirmPasswordBox.Password = string.Empty;
+                _lastActivityUtc = DateTimeOffset.UtcNow;
+            }
+        }
+        finally
+        {
+            _helloPromptInProgress = false;
+        }
+    }
+
     private void OnLockBoxKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
@@ -149,6 +308,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Escape)
+        {
+            if (_viewModel.IsNotificationsOpen)
+            {
+                _viewModel.CloseNotificationsCommand.Execute(null);
+            }
+            else if (_viewModel.IsOverlayOpen)
+            {
+                _viewModel.CloseOverlayCommand.Execute(null);
+            }
+            else
+            {
+                _viewModel.StopLogStreamCommand.Execute(null);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.F5)
         {
             if (_viewModel.RefreshAllCommand.CanExecute(null))
@@ -157,36 +335,14 @@ public partial class MainWindow : Window
             }
 
             e.Handled = true;
-            return;
         }
+    }
 
-        if (e.Key == Key.Escape)
+    private void OnInfrastructureTimerTick(object sender, EventArgs e)
+    {
+        if (!_viewModel.IsLocked)
         {
-            _viewModel.StopLogStreamCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-
-        if (Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            var keyIndex = e.Key switch
-            {
-                Key.D1 => 0,
-                Key.D2 => 1,
-                Key.D3 => 2,
-                Key.D4 => 3,
-                Key.D5 => 4,
-                Key.D6 => 5,
-                Key.D7 => 6,
-                Key.D8 => 7,
-                _ => -1
-            };
-
-            if (keyIndex >= 0)
-            {
-                _viewModel.NavigateCommand.Execute(NavKeys[keyIndex]);
-                e.Handled = true;
-            }
+            _ = _viewModel.RefreshInfrastructureIfDueAsync();
         }
     }
 
@@ -208,8 +364,10 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _idleTimer.Stop();
+        _infrastructureTimer.Stop();
         _viewModel.LiveLog.CollectionChanged -= OnLiveLogChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ThemeAndLocaleManager.ThemeApplied -= OnThemeApplied;
         base.OnClosing(e);
     }
 }

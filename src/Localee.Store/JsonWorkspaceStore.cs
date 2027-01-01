@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Localee.Core.Abstractions;
 using Localee.Core.Models;
 using Localee.Core.Security;
+using Localee.Core.Text;
 
 namespace Localee.Store;
 
@@ -49,6 +50,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             workspace.SchemaVersion = CurrentSchemaVersion;
         }
 
+        RepairWorkspaceText(workspace);
         return workspace;
     }
 
@@ -67,6 +69,34 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
         using var _ = CrossProcessLock.Acquire(_paths.RootDirectory, "workspace");
         await AtomicFileStore.WriteAllTextAtomicAsync(_paths.WorkspacePath, json, ct).ConfigureAwait(false);
+    }
+
+    private static void RepairWorkspaceText(Workspace workspace)
+    {
+        foreach (var app in workspace.Apps)
+        {
+            app.Name = TextRepair.RepairMojibake(app.Name);
+            foreach (var runbook in app.Runbooks)
+            {
+                runbook.Title = TextRepair.RepairMojibake(runbook.Title);
+                runbook.MarkdownNotes = TextRepair.RepairMojibake(runbook.MarkdownNotes);
+                for (var i = 0; i < runbook.Items.Count; i++)
+                {
+                    runbook.Items[i] = TextRepair.RepairMojibake(runbook.Items[i]);
+                }
+            }
+        }
+
+        foreach (var env in workspace.Environments)
+        {
+            env.Name = TextRepair.RepairMojibake(env.Name);
+        }
+
+        foreach (var server in workspace.Servers)
+        {
+            server.Alias = TextRepair.RepairMojibake(server.Alias);
+            server.Notes = TextRepair.RepairMojibake(server.Notes);
+        }
     }
 
     private static string BuildLeakGuardSurface(Workspace workspace)
@@ -97,6 +127,8 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
         foreach (var app in workspace.Apps)
         {
+            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(app.GhcrTokenSecretRef ?? string.Empty, string.Empty));
+            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(app.GitHubTokenSecretRef ?? string.Empty, string.Empty));
             foreach (var step in app.CustomSteps)
             {
                 sb.AppendLine(step.Command);

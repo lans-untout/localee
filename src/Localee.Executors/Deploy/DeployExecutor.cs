@@ -241,16 +241,26 @@ public sealed class DeployExecutor : IDeployExecutor
         }
 
         // 2. GHCR read-only login (token via stdin, never argv)
-        if (!string.IsNullOrWhiteSpace(env.GhcrTokenSecretRef))
+        var ghcrSecretRef = await FindFirstAvailableSecretRefAsync(
+            [
+                "global/GITHUB_TOKEN",
+                env.GhcrTokenSecretRef,
+                app.GhcrTokenSecretRef,
+                app.GitHubTokenSecretRef,
+                env.GitHubTokenSecretRef,
+                "global/GHCR_PAT"
+            ],
+            ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(ghcrSecretRef))
         {
             steps.Add(new ActionStep("ghcr-login", "GHCR registry login", false, TimeSpan.FromSeconds(30),
                 _ => new StepPlan("ghcr-login", "GHCR registry login", false, "Authenticate docker to ghcr.io via stdin token", ["docker login ghcr.io -u token --password-stdin"]),
                 async (ctx, token) =>
                 {
-                    var ghcrToken = await ResolveSecretRefAsync(env.GhcrTokenSecretRef, token).ConfigureAwait(false);
+                    var ghcrToken = await ResolveSecretRefAsync(ghcrSecretRef, token).ConfigureAwait(false);
                     if (string.IsNullOrEmpty(ghcrToken))
                     {
-                        return StepResult.Fail("ghcr-login", $"GHCR token secret '{env.GhcrTokenSecretRef}' not found in vault.", ErrorCategory.Auth);
+                        return StepResult.Fail("ghcr-login", $"GHCR token secret '{ghcrSecretRef}' not found in vault.", ErrorCategory.Auth);
                     }
 
                     ctx.Redactor.RegisterSecret("GHCR_TOKEN", ghcrToken);
@@ -539,7 +549,16 @@ public sealed class DeployExecutor : IDeployExecutor
         var app = workspace.FindApp(targetEnv.AppId);
         if (app is not null && !string.IsNullOrWhiteSpace(app.GitHubRepo) && !string.IsNullOrWhiteSpace(targetEnv.CurrentRelease?.Tag))
         {
-            var ghToken = await ResolveSecretRefAsync(targetEnv.GitHubTokenSecretRef ?? targetEnv.GhcrTokenSecretRef, ct).ConfigureAwait(false);
+            var ghToken = await ResolveFirstAvailableSecretValueAsync(
+                [
+                    "global/GITHUB_TOKEN",
+                    app.GitHubTokenSecretRef,
+                    app.GhcrTokenSecretRef,
+                    targetEnv.GitHubTokenSecretRef,
+                    targetEnv.GhcrTokenSecretRef,
+                    "global/GHCR_PAT"
+                ],
+                ct).ConfigureAwait(false);
             notes = await _releaseNotes.CompareAsync(app.GitHubRepo, targetEnv.CurrentRelease.Tag, targetTag, ghToken, ct).ConfigureAwait(false);
         }
 
@@ -556,6 +575,36 @@ public sealed class DeployExecutor : IDeployExecutor
 
         var id = SecretReferences.TryExtractSingleId(secretRef, out var extracted) ? extracted : secretRef;
         return await _vault.GetSecretAsync(id, false, ct).ConfigureAwait(false);
+    }
+
+    private async Task<string> FindFirstAvailableSecretRefAsync(IEnumerable<string> candidates, CancellationToken ct)
+    {
+        if (!_vault.IsUnlocked)
+        {
+            return null;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                continue;
+            }
+
+            var id = SecretReferences.TryExtractSingleId(candidate, out var extracted) ? extracted : candidate;
+            if (await _vault.ExistsAsync(id, ct).ConfigureAwait(false))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<string> ResolveFirstAvailableSecretValueAsync(IEnumerable<string> candidates, CancellationToken ct)
+    {
+        var reference = await FindFirstAvailableSecretRefAsync(candidates, ct).ConfigureAwait(false);
+        return reference is null ? null : await ResolveSecretRefAsync(reference, ct).ConfigureAwait(false);
     }
 
     private static async Task HashIfExistsAsync(

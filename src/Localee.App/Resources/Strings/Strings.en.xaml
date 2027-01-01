@@ -26,6 +26,7 @@
     <sys:String x:Key="BtnRollback">Rollback</sys:String>
     <sys:String x:Key="BtnLock">Lock Vault</sys:String>
     <sys:String x:Key="BtnUnlock">Unlock</sys:String>
+    <sys:String x:Key="BtnWindowsHello">Use fingerprint / Windows Hello</sys:String>
     <sys:String x:Key="BtnSetPassword">Set Password</sys:String>
     <sys:String x:Key="LblConfirmPassword">Confirm password</sys:String>
     <sys:String x:Key="LblAuthSetupTitle">Protect Localee</sys:String>

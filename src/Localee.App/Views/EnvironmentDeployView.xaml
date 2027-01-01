@@ -1,173 +1,440 @@
 ﻿<UserControl x:Class="Localee.App.Views.EnvironmentDeployView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel>
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Deploy:" Style="{StaticResource H1Style}" Margin="0,0,8,8"/>
-            <TextBlock Text="{Binding Main.SelectedEnvironment.Name}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
+    <Grid>
+        <StackPanel>
+        <DockPanel Margin="0,0,0,2">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Click="OnOpenAppSettingsClick" ToolTip="App credentials" Margin="0,0,6,4" Padding="9,5" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Content="Refresh versions" Command="{Binding Main.RefreshReleaseVersionsCommand}"/>
+                <Button Content="Build new version" Command="{Binding Main.ToggleBuildPanelCommand}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Main.ReleaseAppTitle}" Style="{StaticResource H1Style}"/>
+        </DockPanel>
+        <TextBlock Text="{Binding Main.ReleaseBoardStatus}" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+
+        <Border Style="{StaticResource CardStyle}" Visibility="{Binding Main.HasReleaseEnvironments, Converter={StaticResource InverseBoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="No environments configured for this app yet." Style="{StaticResource H2Style}"/>
+                <TextBlock Text="Add an environment (server, deploy path, domain) to start deploying this app, or sync the app settings first." Style="{StaticResource MutedText}"/>
+                <Button Content="Open Operations" Command="{Binding Main.OpenOverlayCommand}" CommandParameter="operations" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}" Visibility="{Binding Main.IsBuildPanelOpen, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Close" Command="{Binding Main.ToggleBuildPanelCommand}" Padding="8,2" FontSize="11"/>
+                    <TextBlock Text="Build new version" Style="{StaticResource H2Style}"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Main.GitHubRepoText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                <WrapPanel>
+                    <TextBlock Text="Git ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.BuildRef}" Width="130" ToolTip="Branch or tag to build"/>
+                    <TextBlock Text="Workflow:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding Main.Workflows}" DisplayMemberPath="DisplayName" SelectedItem="{Binding Main.SelectedWorkflow}" Width="210" ToolTip="GitHub Actions workflow to trigger"/>
+                    <Button Content="Load actions" Command="{Binding Main.RefreshGitHubActionsCommand}"/>
+                    <Button Command="{Binding Main.OpenGitHubActionsPageCommand}" ToolTip="Open GitHub Actions in browser">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Open Actions Page" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" Style="{StaticResource PrimaryButton}"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding Main.GitHubActionsStatus}" Style="{StaticResource MutedText}"/>
+                <TextBlock Text="Token: configure the single Localee token with the Settings button (stored as global/GITHUB_TOKEN)." Style="{StaticResource MutedText}" Margin="0,2,0,6"/>
+                <ItemsControl ItemsSource="{Binding Main.WorkflowRuns}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="2,7">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right"
+                                            Content="&#xE8A7;"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="12"
+                                            Padding="5,2"
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center"
+                                            ToolTip="Open in browser"
+                                            Command="{Binding DataContext.Main.OpenUrlCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                            CommandParameter="{Binding HtmlUrl}"/>
+                                    <StackPanel>
+                                        <Button Content="{Binding Title}"
+                                                Command="{Binding DataContext.Main.OpenUrlCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                                CommandParameter="{Binding HtmlUrl}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Foreground="{DynamicResource AccentBrush}"
+                                                Padding="0"
+                                                Margin="0"
+                                                HorizontalContentAlignment="Left"
+                                                ToolTip="Open this run in GitHub"/>
+                                        <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="10">
+                                            <Run Text="{Binding WorkflowName, Mode=OneWay}"/>
+                                            <Run Text=" · "/>
+                                            <Run Text="{Binding Branch, Mode=OneWay}"/>
+                                            <Run Text=" · "/>
+                                            <Run Text="{Binding StateText, Mode=OneWay}"/>
+                                            <Run Text=" · "/>
+                                            <Run Text="{Binding UpdatedText, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <DockPanel Margin="0,2,0,6">
+            <TextBlock DockPanel.Dock="Left" Text="Environments" Style="{StaticResource H2Style}" Margin="0,0,10,0"/>
+            <TextBlock Text="Status and certificates are scanned for this app. Click a card to select its environment." Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding Main.ReleaseEnvironments}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Width="300" Padding="12" Margin="0,0,10,10" Cursor="Hand" MouseLeftButtonDown="OnEnvCardClick">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1.5"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right"
+                                        Content="&#xE8A7;"
+                                        FontFamily="Segoe MDL2 Assets"
+                                        FontSize="13"
+                                        Padding="5,2"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        ToolTip="Open app website in browser"
+                                        Visibility="{Binding SiteUrl, Converter={StaticResource StrNotEmpToVis}}"
+                                        Command="{Binding DataContext.Main.OpenUrlCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding SiteUrl}"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ServerId}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource TextPrimary}"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding DeployedTag}" FontFamily="Consolas" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,6,0,2"/>
+                            <TextBlock Text="{Binding DigestText}" Style="{StaticResource MutedText}" FontSize="11"/>
+                            <TextBlock Text="{Binding DeployedAtText}" Style="{StaticResource MutedText}" FontSize="11"/>
+                            <TextBlock Text="{Binding MaintenanceText}" Foreground="{DynamicResource WarningBrush}" FontSize="11" Visibility="{Binding MaintenanceText, Converter={StaticResource StrNotEmpToVis}}"/>
+                            <ItemsControl ItemsSource="{Binding Chips}" Margin="0,6,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="9" Padding="6,1" Margin="0,0,4,4" Background="{DynamicResource BgElevated}">
+                                            <TextBlock Text="{Binding Text}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontSize="10" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button Content="Status &amp; certs"
+                                        Command="{Binding DataContext.Main.OpenEnvStatusCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                                <Button Content="Logs"
+                                        Command="{Binding DataContext.Main.OpenEnvLogsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                                <Button Content="Parameters"
+                                        Command="{Binding DataContext.Main.OpenEnvParametersCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                                <Button Content="Operations"
+                                        Command="{Binding DataContext.Main.OpenEnvOperationsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                                <Button Content="History"
+                                        Command="{Binding DataContext.Main.OpenEnvironmentHistoryCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                                <Button Content="{Binding RollbackText}"
+                                        Visibility="{Binding CanRollback, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.Main.RollbackEnvironmentCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"
+                                        Padding="7,2" FontSize="11"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Style="{StaticResource CardStyle}" Padding="12">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right"
+                            Command="{Binding Main.OpenUrlCommand}"
+                            CommandParameter="{Binding Main.VersionsUrl}"
+                            Visibility="{Binding Main.VersionsUrl, Converter={StaticResource StrNotEmpToVis}}"
+                            Padding="7,2"
+                            FontSize="11"
+                            Margin="0"
+                            ToolTip="Open GitHub packages in browser">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Packages" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Available versions" Style="{StaticResource H2Style}" Margin="0" VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding Main.VersionSearchText, UpdateSourceTrigger=PropertyChanged}" Width="190" Margin="12,0,0,0" ToolTip="Search versions by tag, digest or text"/>
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock Text="No environments configured for this app."
+                           Style="{StaticResource MutedText}"
+                           Margin="0,0,0,8"
+                           Visibility="{Binding Main.HasReleaseEnvironments, Converter={StaticResource InverseBoolToVis}}"/>
+
+                <ItemsControl ItemsSource="{Binding Main.VisibleReleaseVersions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="2,5" Margin="0,0,14,0" ToolTip="{Binding MetaText}">
+                                <DockPanel>
+                                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Cells}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding EnvName}" Foreground="{DynamicResource TextMuted}" FontSize="10" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                                                    <Border Visibility="{Binding IsDeployed, Converter={StaticResource BoolToVis}}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" CornerRadius="4" Padding="4,1">
+                                                        <TextBlock Text="Deployed" Foreground="{DynamicResource SuccessBrush}" FontSize="9" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <Button Content="Deploy"
+                                                            Visibility="{Binding IsDeployed, Converter={StaticResource InverseBoolToVis}}"
+                                                            Command="{Binding DataContext.Main.SelectDeployCellCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip="{Binding Tooltip}"
+                                                            Padding="5,1"
+                                                            Margin="0"
+                                                            FontSize="10"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Tag}" FontFamily="Consolas" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                                        <Border Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="6,0,0,0" Visibility="{Binding IsLatest, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="latest" Foreground="{DynamicResource AccentBrush}" FontSize="8" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding DigestText}" Foreground="{DynamicResource TextMuted}" FontSize="9" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Content="{Binding Main.LoadMoreVersionsText}"
+                        Command="{Binding Main.LoadMoreVersionsCommand}"
+                        Visibility="{Binding Main.HasMoreVersions, Converter={StaticResource BoolToVis}}"
+                        HorizontalAlignment="Left"
+                        Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Visibility="{Binding Main.IsDeploySheetVisible, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding Main.CloseDeploySheetCommand}" Padding="8,2" FontSize="11"/>
+                    <TextBlock Text="Confirm deployment" Style="{StaticResource H2Style}"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Main.SheetFlowText}" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" FontSize="14"/>
+                <TextBlock Text="{Binding Main.SheetMetaText}" Style="{StaticResource MutedText}" Margin="0,2,0,8"/>
+                <WrapPanel>
+                    <Button Content="Preflight" Command="{Binding Main.RunSheetPreflightCommand}"/>
+                    <Button Content="Load release notes" Command="{Binding Main.LoadSheetReleaseNotesCommand}"/>
+                    <Button Content="{Binding Main.SheetConfigDiffLabel}" Command="{Binding Main.LoadSheetConfigDiffCommand}" Visibility="{Binding Main.IsSheetConfigDiffAvailable, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="{Binding Main.SheetPreflightSummary}" Style="{StaticResource MutedText}" VerticalAlignment="Center" MaxWidth="520" Margin="4,0,0,0"/>
+                </WrapPanel>
+                <Expander Header="Preflight details" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0" Visibility="{Binding Main.IsSheetPreflightVisible, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemsSource="{Binding Main.PreflightChecks}" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="2,5">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Status}" Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}" FontWeight="SemiBold" Width="55"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Foreground="{DynamicResource TextPrimary}" Width="200"/>
+                                        <TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+                <Expander Header="Release notes" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0" Visibility="{Binding Main.IsSheetReleaseNotesVisible, Converter={StaticResource BoolToVis}}">
+                    <TextBox Text="{Binding Main.SheetReleaseNotesText}" IsReadOnly="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Height="90" FontFamily="Consolas" Margin="0,4,0,0"/>
+                </Expander>
+                <Expander Header="Config diff" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0" Visibility="{Binding Main.IsSheetConfigDiffVisible, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemsSource="{Binding Main.CrossEnvDiffItems}" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="2,5">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Status}" Foreground="{DynamicResource AccentBrush}" FontSize="11" Width="130"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Key}" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"/>
+                                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="10">
+                                                <Run Text="source: "/>
+                                                <Run Text="{Binding SourceValueMasked, Mode=OneWay}"/>
+                                                <Run Text="  ·  target: "/>
+                                                <Run Text="{Binding TargetValueMasked, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Dry-run" Command="{Binding Main.DryRunSheetDeployCommand}"/>
+                    <Button Content="{Binding Main.SheetDeployButtonText}" Command="{Binding Main.ExecuteSheetDeployCommand}" Style="{StaticResource PrimaryButton}"/>
+                    <Button Content="Cancel" Command="{Binding Main.CloseDeploySheetCommand}"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="Rescan" Command="{Binding Main.RefreshInfrastructureNowCommand}" Padding="8,2" FontSize="11" Margin="0"/>
+                    <TextBlock Text="Infrastructure — Machines" Style="{StaticResource H2Style}" Margin="0"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Main.InfrastructureMachines}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource CardStyle}" Width="280" Padding="12" Margin="0,0,10,10" Cursor="Hand" MouseLeftButtonDown="OnMachineCardClick" ToolTip="Click to refresh machine status">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Content="&#xE7F7;" FontFamily="Segoe MDL2 Assets" FontSize="12" Padding="5,2" Margin="0" ToolTip="Machine settings" Click="OnMachineSettingsClick"/>
+                                            <Border BorderBrush="{Binding StatusSeverity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="9" Padding="6,1" Margin="4,0,0,0" Background="{DynamicResource BgElevated}" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusSeverity, Converter={StaticResource StatusToBrush}}" FontSize="10" FontWeight="SemiBold" ToolTip="{Binding Error}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ServerId}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextPrimary}"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Alias}" Style="{StaticResource MutedText}" FontSize="11" Visibility="{Binding Alias, Converter={StaticResource StrNotEmpToVis}}"/>
+                                    <TextBlock Text="{Binding Host}" Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Consolas"/>
+                                    <TextBlock Text="{Binding ProviderText}" Foreground="{DynamicResource AccentBrush}" FontSize="10" Visibility="{Binding ProviderText, Converter={StaticResource StrNotEmpToVis}}"/>
+                                    <TextBlock Text="{Binding CpuText, StringFormat=CPU: {0}}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{Binding MemoryText, StringFormat=Memory: {0}}" Style="{StaticResource MutedText}" FontSize="11"/>
+                                    <TextBlock Text="{Binding DiskText, StringFormat=Disk: {0}}" Style="{StaticResource MutedText}" FontSize="11"/>
+                                    <TextBlock Text="{Binding Uptime, StringFormat=Uptime: {0}}" Style="{StaticResource MutedText}" FontSize="11"/>
+                                    <TextBlock Text="{Binding Error}" Foreground="{DynamicResource DangerBrush}" FontSize="10" Visibility="{Binding Error, Converter={StaticResource StrNotEmpToVis}}"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
         </StackPanel>
 
-        <TabControl>
-            <TabItem Header="Deploy">
+        <Border x:Name="AppSettingsOverlay"
+                Background="{DynamicResource BgPrimary}"
+                Visibility="{Binding Main.IsAppSettingsOpen, Converter={StaticResource BoolToVis}}"
+                RenderTransformOrigin="1,0"
+                Panel.ZIndex="10">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="AppSettingsOverlayScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
+            <Border Style="{StaticResource CardStyle}" MaxWidth="640" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="20" Margin="16">
                 <StackPanel>
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Release" Style="{StaticResource H2Style}"/>
-                            <WrapPanel>
-                                <TextBlock Text="Target tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Text="{Binding Main.DeployTag}" Width="150"/>
-                                <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" ToolTip="Trigger the selected GitHub Actions workflow for this app"/>
-                                <Button Content="List GHCR Versions" Command="{Binding Main.RefreshGhcrTagsCommand}"/>
-                                <Button Content="Preflight" Command="{Binding Main.RefreshPreflightCommand}"/>
-                                <Button Content="Dry-Run" Command="{Binding Main.DeployDryRunCommand}"/>
-                                <Button Content="Deploy" Command="{Binding Main.DeployExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
-                            </WrapPanel>
-                            <WrapPanel>
-                                <TextBlock Text="Rollback tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Text="{Binding Main.RollbackTagInput}" Width="150"/>
-                                <Button Content="Dry-Run" Command="{Binding Main.RollbackDryRunCommand}"/>
-                                <Button Content="Rollback" Command="{Binding Main.RollbackExecuteCommand}" Style="{StaticResource DangerButton}"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Close" Click="OnCloseAppSettingsClick" Padding="8,2" FontSize="11"/>
+                        <TextBlock Text="{Binding Main.AppSettingsTitle}" Style="{StaticResource H1Style}" Margin="0"/>
+                    </DockPanel>
+                    <TextBlock Text="Tokens are encrypted in the local vault and shared across all apps." Style="{StaticResource MutedText}" Margin="0,6,0,10"/>
 
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Preflight Checks" Style="{StaticResource H2Style}"/>
-                            <DataGrid ItemsSource="{Binding Main.PreflightChecks}" MinHeight="70" MaxHeight="150">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
-                                    <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="220"/>
-                                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="GitHub classic PAT (repo + read:packages)" Style="{StaticResource H2Style}"/>
+                    <TextBlock Text="Used for GHCR tag listing, Actions workflow dispatch, release notes, and remote docker login." Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+                    <PasswordBox x:Name="GitHubTokenBox" Height="32" Margin="0,0,0,10" KeyDown="OnCredentialBoxKeyDown"/>
 
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="GHCR Versions" Style="{StaticResource H2Style}"/>
-                            <DataGrid ItemsSource="{Binding Main.GhcrTags}" SelectedItem="{Binding Main.SelectedGhcrTag}" MinHeight="70" MaxHeight="150">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Tag/Version" Binding="{Binding Tag}" Width="150"/>
-                                    <DataGridTextColumn Header="Digest" Binding="{Binding Digest}" Width="260"/>
-                                    <DataGridTextColumn Header="Repository" Binding="{Binding Repository}" Width="*"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="Hetzner Cloud API token" Style="{StaticResource H2Style}"/>
+                    <TextBlock Text="Used for Infrastructure machine status/specs from Hetzner Cloud API without SSH. Leave blank if not used." Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+                    <PasswordBox x:Name="HetznerTokenBox" Height="32" Margin="0,0,0,10" KeyDown="OnCredentialBoxKeyDown"/>
+
+                    <TextBlock Text="{Binding Main.AppCredentialsStatus}" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                    <WrapPanel>
+                        <Button Content="Save tokens" Click="OnSaveAppCredentialsClick" Style="{StaticResource PrimaryButton}"/>
+                        <Button Content="Close" Click="OnCloseAppSettingsClick"/>
+                    </WrapPanel>
                 </StackPanel>
-            </TabItem>
+            </Border>
+        </Border>
 
-            <TabItem Header="Build &amp; Actions">
+        <Border x:Name="MachineSettingsOverlay"
+                Background="{DynamicResource BgPrimary}"
+                Visibility="{Binding Main.IsMachineSettingsOpen, Converter={StaticResource BoolToVis}}"
+                RenderTransformOrigin="1,0"
+                Panel.ZIndex="11">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="MachineSettingsOverlayScale" ScaleX="1" ScaleY="1"/>
+            </Border.RenderTransform>
+            <Border Style="{StaticResource CardStyle}" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="20" Margin="16">
                 <StackPanel>
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Build (GitHub Actions)" Style="{StaticResource H2Style}"/>
-                            <TextBlock Text="{Binding Main.GitHubRepoText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
-                            <WrapPanel>
-                                <TextBlock Text="Git ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBox Text="{Binding Main.BuildRef}" Width="130" ToolTip="Branch or tag to build"/>
-                                <TextBlock Text="Workflow:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox ItemsSource="{Binding Main.Workflows}" DisplayMemberPath="DisplayName" SelectedItem="{Binding Main.SelectedWorkflow}" Width="210" ToolTip="GitHub Actions workflow to trigger"/>
-                                <Button Content="Load Actions" Command="{Binding Main.RefreshGitHubActionsCommand}"/>
-                                <Button Content="Open Actions Page" Command="{Binding Main.OpenGitHubActionsPageCommand}"/>
-                                <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" Style="{StaticResource PrimaryButton}"/>
-                            </WrapPanel>
-                            <TextBlock Text="{Binding Main.GitHubActionsStatus}" Style="{StaticResource MutedText}"/>
-                            <TextBlock Text="Token: environment GitHub Token Ref, or vault secret global/GITHUB_TOKEN. From terminal: localee vault set global/GITHUB_TOKEN --value &lt;token&gt;" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
-                        </StackPanel>
-                    </Border>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Close" Click="OnCloseMachineSettingsClick" Padding="8,2" FontSize="11"/>
+                        <TextBlock Text="{Binding Main.MachineSettingsTitle}" Style="{StaticResource H1Style}" Margin="0"/>
+                    </DockPanel>
+                    <TextBlock Text="Machine ID" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
+                    <TextBlock Text="{Binding Main.MachineSettingsServerId}" Foreground="{DynamicResource TextPrimary}" FontFamily="Consolas" Margin="0,0,0,8"/>
 
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Recent Actions" Style="{StaticResource H2Style}"/>
-                            <DataGrid ItemsSource="{Binding Main.WorkflowRuns}" MinHeight="140" MaxHeight="420">
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="Action (click to open)" Width="*">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Button Content="{Binding Title}"
-                                                        Command="{Binding DataContext.Main.OpenUrlCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                                                        CommandParameter="{Binding HtmlUrl}"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Foreground="{DynamicResource AccentBrush}"
-                                                        Padding="2,0"
-                                                        Margin="0"
-                                                        HorizontalContentAlignment="Left"
-                                                        ToolTip="Open this run in GitHub"/>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Workflow" Binding="{Binding WorkflowName}" Width="150"/>
-                                    <DataGridTextColumn Header="Branch" Binding="{Binding Branch}" Width="110"/>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding StateText}" Width="140"/>
-                                    <DataGridTextColumn Header="Updated" Binding="{Binding UpdatedText}" Width="140"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="Display name / alias" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
+                    <TextBox Text="{Binding Main.MachineSettingsAlias, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                    <TextBlock Text="IP / host" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
+                    <TextBox Text="{Binding Main.MachineSettingsHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                    <TextBlock Text="Hetzner Cloud server ID" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
+                    <TextBox Text="{Binding Main.MachineSettingsHetznerId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" ToolTip="Numeric server ID from Hetzner Cloud; leave blank to use SSH"/>
+
+                    <WrapPanel>
+                        <Button Content="Save settings" Click="OnSaveMachineSettingsClick" Style="{StaticResource PrimaryButton}"/>
+                        <Button Content="Close" Click="OnCloseMachineSettingsClick"/>
+                    </WrapPanel>
                 </StackPanel>
-            </TabItem>
-
-            <TabItem Header="Promote">
-                <StackPanel>
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Promote From Another Environment" Style="{StaticResource H2Style}"/>
-                            <WrapPanel>
-                                <TextBlock Text="Source env:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox ItemsSource="{Binding Main.FilteredEnvironments}" DisplayMemberPath="Name" SelectedItem="{Binding Main.PromoteSourceEnvironment}" Width="180"/>
-                                <Button Content="Compare Config Keys" Command="{Binding Main.CompareEnvironmentsCommand}"/>
-                                <Button Content="Dry-Run" Command="{Binding Main.PromoteDryRunCommand}"/>
-                                <Button Content="Promote" Command="{Binding Main.PromoteExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
-                            </WrapPanel>
-                            <DataGrid ItemsSource="{Binding Main.CrossEnvDiffItems}" MinHeight="80" MaxHeight="200">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="200"/>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="130"/>
-                                    <DataGridTextColumn Header="Source (masked)" Binding="{Binding SourceValueMasked}" Width="200"/>
-                                    <DataGridTextColumn Header="Target (masked)" Binding="{Binding TargetValueMasked}" Width="200"/>
-                                    <DataGridCheckBoxColumn Header="Secret" Binding="{Binding IsSecretRef}" Width="60"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Release Notes (current → target)" Style="{StaticResource H2Style}"/>
-                            <DataGrid ItemsSource="{Binding Main.ReleaseCommits}" MinHeight="70" MaxHeight="200">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="SHA" Binding="{Binding ShortSha}" Width="90"/>
-                                    <DataGridTextColumn Header="Author" Binding="{Binding Author}" Width="150"/>
-                                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </TabItem>
-
-            <TabItem Header="History">
-                <Border Style="{StaticResource CardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="Deploy History" Style="{StaticResource H2Style}"/>
-                        <DataGrid ItemsSource="{Binding Main.EnvRuns}" SelectedItem="{Binding Main.SelectedEnvRun}" MinHeight="160" MaxHeight="460">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="110"/>
-                                <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="130"/>
-                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
-                                <DataGridCheckBoxColumn Header="Dry" Binding="{Binding DryRun}" Width="50"/>
-                                <DataGridTextColumn Header="Tag" Binding="{Binding TargetTag}" Width="110"/>
-                                <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="170"/>
-                                <DataGridTextColumn Header="Summary" Binding="{Binding Summary}" Width="*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </StackPanel>
-                </Border>
-            </TabItem>
-        </TabControl>
-    </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
 </UserControl>

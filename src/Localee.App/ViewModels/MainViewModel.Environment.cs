@@ -158,6 +158,10 @@ public sealed partial class MainViewModel
         if (env is null)
         {
             EnvStatusSummary = "No environment selected.";
+            EnvVarRows.Clear();
+            EnvRenderedPreview = string.Empty;
+            EnvPushDiffText = string.Empty;
+            EnvParamsSourceStatus = "No environment selected.";
             return;
         }
 

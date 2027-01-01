@@ -170,6 +170,12 @@ public static class SecretLifecycleAnalyzer
             AddRefs(server.PassphraseSecretRef, "Server", server.Id, nameof(server.PassphraseSecretRef));
         }
 
+        foreach (var app in workspace.Apps)
+        {
+            AddRefs(app.GhcrTokenSecretRef, "App", app.Id, nameof(app.GhcrTokenSecretRef));
+            AddRefs(app.GitHubTokenSecretRef, "App", app.Id, nameof(app.GitHubTokenSecretRef));
+        }
+
         foreach (var env in workspace.Environments)
         {
             AddRefs(env.GhcrTokenSecretRef, "Environment", env.Id, nameof(env.GhcrTokenSecretRef));

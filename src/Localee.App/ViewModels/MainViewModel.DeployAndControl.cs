@@ -104,6 +104,17 @@ public sealed partial class MainViewModel
     {
         if (value is null)
         {
+            DeployTag = "latest";
+            RollbackTagInput = string.Empty;
+            NewConfigFilePath = string.Empty;
+            MaintenanceEnabled = false;
+            MaintenanceAllowIpsText = string.Empty;
+            EnvHealthProbes.Clear();
+            EnvHealthSummary = "No health checks run yet.";
+            LoadEnvironmentIntoParameterForms(null);
+            RefreshRunbooks();
+            RebuildReleaseBoard();
+            ResetGitHubActionsForApp(SelectedApp);
             return;
         }
 
@@ -126,6 +137,7 @@ public sealed partial class MainViewModel
         }
 
         RefreshRunbooks();
+        RebuildReleaseBoard();
         if (_uiReady)
         {
             _ = AutoPullEnvFromServerAsync(value);
@@ -203,7 +215,7 @@ public sealed partial class MainViewModel
             : repo.Trim().Trim('/');
         GitHubActionsStatus = string.IsNullOrWhiteSpace(repo)
             ? "Set GitHubRepo on the app to load GitHub Actions."
-            : "Load actions to see workflows and recent runs. Token: environment GitHub Token Ref, or CLI secret global/GITHUB_TOKEN.";
+            : "Load actions to see workflows and recent runs. Configure tokens from Settings on this page.";
     }
 
     [RelayCommand]
@@ -273,7 +285,7 @@ public sealed partial class MainViewModel
             var token = await ResolveGitHubTokenAsync(env, ct).ConfigureAwait(true);
             if (string.IsNullOrWhiteSpace(token))
             {
-                throw new InvalidOperationException("No GitHub token found. Store one from a terminal with: localee vault set global/GITHUB_TOKEN --value <token> (PAT with Actions write access), then retry or set GitHub Token Ref on the environment.");
+                throw new InvalidOperationException("No GitHub token found. Open Settings on the Releases page and save a GitHub token (Actions write), or store global/GITHUB_TOKEN from the CLI.");
             }
 
             if (Workflows.Count == 0)
@@ -516,23 +528,27 @@ public sealed partial class MainViewModel
 
     private void ApplyEnvironmentUpdate(EnvironmentDefinition updated)
     {
-        var idx = -1;
         for (var i = 0; i < Environments.Count; i++)
         {
             if (string.Equals(Environments[i].Id, updated.Id, StringComparison.OrdinalIgnoreCase))
             {
-                idx = i;
+                Environments[i] = updated;
                 break;
             }
         }
 
-        if (idx >= 0)
+        for (var i = 0; i < FilteredEnvironments.Count; i++)
         {
-            Environments[idx] = updated;
-            SelectedEnvironment = updated;
+            if (string.Equals(FilteredEnvironments[i].Id, updated.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredEnvironments[i] = updated;
+                break;
+            }
         }
 
+        SelectedEnvironment = updated;
         RebuildDashboardRows();
+        RebuildReleaseBoard();
     }
 
     [RelayCommand]
@@ -1239,7 +1255,29 @@ public sealed partial class MainViewModel
             return null;
         }
 
-        var token = await ResolveSecretRefAsync(env.GitHubTokenSecretRef, ct).ConfigureAwait(true);
+        var token = await ResolveSecretRefAsync(GlobalGitHubTokenSecretId, ct).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            return token;
+        }
+
+        var app = Apps.FirstOrDefault(a => string.Equals(a.Id, env.AppId, StringComparison.OrdinalIgnoreCase));
+        if (app is not null)
+        {
+            var appToken = await ResolveSecretRefAsync(app.GitHubTokenSecretRef, ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(appToken))
+            {
+                return appToken;
+            }
+
+            appToken = await ResolveSecretRefAsync(app.GhcrTokenSecretRef, ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(appToken))
+            {
+                return appToken;
+            }
+        }
+
+        token = await ResolveSecretRefAsync(env.GitHubTokenSecretRef, ct).ConfigureAwait(true);
         if (!string.IsNullOrWhiteSpace(token))
         {
             return token;
@@ -1251,16 +1289,8 @@ public sealed partial class MainViewModel
             return token;
         }
 
-        foreach (var fallbackId in new[] { "global/GITHUB_TOKEN", "global/GHCR_PAT" })
-        {
-            token = await ResolveSecretRefAsync(fallbackId, ct).ConfigureAwait(true);
-            if (!string.IsNullOrWhiteSpace(token))
-            {
-                return token;
-            }
-        }
-
-        return null;
+        token = await ResolveSecretRefAsync("global/GHCR_PAT", ct).ConfigureAwait(true);
+        return string.IsNullOrWhiteSpace(token) ? null : token;
     }
 
     private async Task<string> ResolveSecretRefAsync(string secretRef, CancellationToken ct)
