@@ -428,11 +428,6 @@ public sealed partial class MainViewModel
 
         var envs = FilteredEnvironments.ToList();
         HasReleaseEnvironments = envs.Count > 0;
-        if (envs.Count == 0)
-        {
-            _availableReleaseTags.Clear();
-            _releaseVersionsLoadedAtUtc = null;
-        }
 
         ReleaseEnvironments.Clear();
         foreach (var env in envs)
@@ -571,21 +566,13 @@ public sealed partial class MainViewModel
     private async Task RefreshReleaseVersionsAsync()
     {
         var targetAppId = SelectedApp?.Id ?? string.Empty;
-        var envIds = FilteredEnvironments.Select(e => e.Id).ToList();
-        if (envIds.Count == 0)
+        if (string.IsNullOrWhiteSpace(targetAppId))
         {
-            if (string.Equals(SelectedApp?.Id, targetAppId, StringComparison.OrdinalIgnoreCase))
-            {
-                _availableReleaseTags.Clear();
-                _releaseVersionsLoadedAtUtc = null;
-                RebuildReleaseBoard();
-                PersistReleaseBoardCache(targetAppId);
-            }
-
-            StatusMessage = "No environments configured for this app.";
+            StatusMessage = "Select an app first.";
             return;
         }
 
+        var envIds = FilteredEnvironments.Select(e => e.Id).ToList();
         await RunOperationAsync("Refresh available versions", async ct =>
         {
             await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
@@ -601,10 +588,21 @@ public sealed partial class MainViewModel
                 .ToList();
             if (repos.Count == 0)
             {
+                var app = ws.FindApp(targetAppId) ?? SelectedApp;
+                var repoSlug = app?.GitHubRepo?.Trim().Trim('/') ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(repoSlug) && repoSlug.Contains('/', StringComparison.Ordinal))
+                {
+                    repos.Add("ghcr.io/" + repoSlug);
+                }
+            }
+
+            if (repos.Count == 0)
+            {
                 _availableReleaseTags.Clear();
                 _releaseVersionsLoadedAtUtc = null;
                 RebuildReleaseBoard();
-                return "No image repositories configured in environment.Images.";
+                PersistReleaseBoardCache(targetAppId);
+                return "No image repositories configured for this app.";
             }
 
             var token = await ResolveGhcrTokenAsync(envs, ct).ConfigureAwait(true);

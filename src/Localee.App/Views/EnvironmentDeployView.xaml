@@ -205,11 +205,6 @@
                         <TextBox Text="{Binding Main.VersionSearchText, UpdateSourceTrigger=PropertyChanged}" Width="190" Margin="12,0,0,0" ToolTip="Search versions by tag, digest or text"/>
                     </StackPanel>
                 </DockPanel>
-                <TextBlock Text="No environments configured for this app."
-                           Style="{StaticResource MutedText}"
-                           Margin="0,0,0,8"
-                           Visibility="{Binding Main.HasReleaseEnvironments, Converter={StaticResource InverseBoolToVis}}"/>
-
                 <ItemsControl ItemsSource="{Binding Main.VisibleReleaseVersions}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
