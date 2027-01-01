@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -10,11 +11,12 @@ namespace Localee.App;
 
 public partial class MainWindow : Window
 {
-    private static readonly string[] NavKeys = ["status", "deploy", "parameters", "logs", "audit", "secrets", "operations", "settings"];
+    private static readonly string[] NavKeys = ["status", "deploy", "parameters", "logs", "secrets", "audit", "operations", "settings"];
 
     private readonly MainViewModel _viewModel;
     private readonly DispatcherTimer _idleTimer;
     private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
+    private bool _consoleExpanded;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -32,7 +34,17 @@ public partial class MainWindow : Window
         _idleTimer.Tick += OnIdleTimerTick;
         _idleTimer.Start();
 
-        Loaded += (_, _) => LiveLogList.ScrollIntoView(_viewModel.LiveLog.Count > 0 ? _viewModel.LiveLog[^1] : null);
+        Loaded += (_, _) =>
+        {
+            if (_viewModel.IsLocked)
+            {
+                LockPasswordBox.Focus();
+            }
+            else
+            {
+                LiveLogList.ScrollIntoView(_viewModel.LiveLog.Count > 0 ? _viewModel.LiveLog[^1] : null);
+            }
+        };
     }
 
     private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -40,6 +52,33 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsLocked) || e.PropertyName == nameof(MainViewModel.IsVaultUnlocked))
         {
             _lastActivityUtc = DateTimeOffset.UtcNow;
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.IsLocked) && _viewModel.IsLocked)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                LockPasswordBox.Password = string.Empty;
+                ConfirmPasswordBox.Password = string.Empty;
+                LockPasswordBox.Focus();
+            }));
+        }
+    }
+
+    private void OnToggleConsoleClick(object sender, RoutedEventArgs e)
+    {
+        SetConsoleExpanded(!_consoleExpanded);
+    }
+
+    private void SetConsoleExpanded(bool expanded)
+    {
+        _consoleExpanded = expanded;
+        LiveLogList.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        var key = expanded ? "BtnHideConsole" : "BtnShowConsole";
+        LogToggleButton.Content = TryFindResource(key) as string ?? (expanded ? "Hide Console" : "Show Console");
+        if (expanded && _viewModel.LiveLog.Count > 0)
+        {
+            LiveLogList.ScrollIntoView(_viewModel.LiveLog[^1]);
         }
     }
 
@@ -52,17 +91,46 @@ public partial class MainWindow : Window
 
         if (e.Action == NotifyCollectionChangedAction.Add)
         {
-            LiveLogList.ScrollIntoView(_viewModel.LiveLog[^1]);
+            var lastLine = _viewModel.LiveLog[^1];
+            if (!_consoleExpanded &&
+                (lastLine.StartsWith(">>> STREAM", StringComparison.Ordinal) ||
+                 lastLine.StartsWith("[RunStarted]", StringComparison.Ordinal) ||
+                 lastLine.StartsWith("[StepStarted]", StringComparison.Ordinal)))
+            {
+                SetConsoleExpanded(true);
+                return;
+            }
+
+            if (_consoleExpanded)
+            {
+                LiveLogList.ScrollIntoView(lastLine);
+            }
         }
     }
 
-    private async void OnUnlockClick(object sender, RoutedEventArgs e)
+    private void OnUnlockClick(object sender, RoutedEventArgs e)
+    {
+        _ = SubmitUnlockAsync();
+    }
+
+    private void OnLockBoxKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            _ = SubmitUnlockAsync();
+        }
+    }
+
+    private async Task SubmitUnlockAsync()
     {
         var password = LockPasswordBox.Password;
-        var ok = await _viewModel.UnlockWithPasswordAsync(password).ConfigureAwait(true);
+        var confirm = ConfirmPasswordBox.Password;
+        var ok = await _viewModel.SubmitAuthAsync(password, confirm).ConfigureAwait(true);
         if (ok)
         {
             LockPasswordBox.Password = string.Empty;
+            ConfirmPasswordBox.Password = string.Empty;
             _lastActivityUtc = DateTimeOffset.UtcNow;
         }
     }
@@ -75,6 +143,11 @@ public partial class MainWindow : Window
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         _lastActivityUtc = DateTimeOffset.UtcNow;
+
+        if (_viewModel.IsLocked)
+        {
+            return;
+        }
 
         if (e.Key == Key.F5)
         {
@@ -96,13 +169,6 @@ public partial class MainWindow : Window
 
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
-            if (e.Key == Key.L)
-            {
-                _viewModel.LockVaultCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
             var keyIndex = e.Key switch
             {
                 Key.D1 => 0,
@@ -126,15 +192,16 @@ public partial class MainWindow : Window
 
     private void OnIdleTimerTick(object sender, EventArgs e)
     {
-        var minutes = _viewModel.AppSettings?.IdleLockMinutes ?? 0;
-        if (minutes <= 0 || !_viewModel.IsVaultUnlocked)
+        var minutes = Math.Max(30, _viewModel.AppSettings?.IdleLockMinutes ?? 30);
+        if (_viewModel.IsLocked)
         {
             return;
         }
 
         if ((DateTimeOffset.UtcNow - _lastActivityUtc).TotalMinutes >= minutes)
         {
-            _viewModel.LockVaultCommand.Execute(null);
+            _viewModel.LockApp($"Locked after {minutes} minutes of inactivity.");
+            _lastActivityUtc = DateTimeOffset.UtcNow;
         }
     }
 

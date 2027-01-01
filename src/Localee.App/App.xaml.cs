@@ -30,7 +30,7 @@ public partial class App : System.Windows.Application
             ThemeAndLocaleManager.ApplyLanguage(settings.Language);
 
             _viewModel = new MainViewModel(_runtime, settings);
-            await _viewModel.InitializeAsync().ConfigureAwait(true);
+            _viewModel.BeginLocked();
 
             _mainWindow = new MainWindow(_viewModel);
             MainWindow = _mainWindow;

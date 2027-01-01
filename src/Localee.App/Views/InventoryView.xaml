@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{DynamicResource NavInventory}" Style="{StaticResource H1Style}"/>
-        <TextBlock Text="Apps, servers, environments, templates, custom steps and per-env runbooks. Stored locally in workspace.json (no secrets)." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>

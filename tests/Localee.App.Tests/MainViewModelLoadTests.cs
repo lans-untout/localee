@@ -162,6 +162,36 @@ public sealed class MainViewModelLoadTests : IDisposable
         Assert.Equal("lans-untout/myapp", loaded.Apps[0].GitHubRepo);
     }
 
+    [Fact]
+    public async Task AppLockRequiresPasswordAtStartupAndAfterLock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var runtime = new LocaleeRuntime(_tempDir);
+        using var vm = new MainViewModel(runtime, new AppSettings());
+        vm.BeginLocked();
+
+        Assert.True(vm.IsLocked);
+        Assert.True(vm.IsAuthSetupRequired);
+        Assert.False(await vm.SubmitAuthAsync("short", "short"));
+        Assert.False(await vm.SubmitAuthAsync("Secret#123", "Different#123"));
+        Assert.True(vm.IsLocked);
+
+        Assert.True(await vm.SubmitAuthAsync("Secret#123", "Secret#123"));
+        Assert.False(vm.IsLocked);
+        Assert.False(vm.IsAuthSetupRequired);
+        Assert.True(vm.IsVaultUnlocked);
+
+        vm.LockApp("inactivity test");
+        Assert.True(vm.IsLocked);
+        Assert.False(vm.IsVaultUnlocked);
+        Assert.False(await vm.SubmitAuthAsync("Wrong#123"));
+        Assert.True(vm.IsLocked);
+        Assert.True(await vm.SubmitAuthAsync("Secret#123"));
+        Assert.False(vm.IsLocked);
+        Assert.True(vm.IsVaultUnlocked);
+        Assert.True(await runtime.AppLock.VerifyPasswordAsync("Secret#123", ct));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

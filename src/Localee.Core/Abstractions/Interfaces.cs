@@ -137,6 +137,13 @@ public interface IReleaseNotesClient
     Task<ReleaseNotesDiff> CompareAsync(string gitHubRepo, string baseRef, string headRef, string gitHubToken, CancellationToken ct = default);
 }
 
+public interface IGitHubActionsClient
+{
+    Task<IReadOnlyList<GitHubWorkflowInfo>> ListWorkflowsAsync(string gitHubRepo, string gitHubToken, CancellationToken ct = default);
+    Task<IReadOnlyList<GitHubWorkflowRunInfo>> ListRunsAsync(string gitHubRepo, string gitHubToken, int limit = 20, CancellationToken ct = default);
+    Task TriggerWorkflowAsync(string gitHubRepo, string workflowIdOrPath, string gitRef, string gitHubToken, CancellationToken ct = default);
+}
+
 public interface IDockerComposeExecutor
 {
     Task<IReadOnlyList<ContainerStatus>> GetStatusAsync(ISshSession session, EnvironmentDefinition env, CancellationToken ct = default);

@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{DynamicResource NavSettings}" Style="{StaticResource H1Style}"/>
-        <TextBlock Text="Application preferences: FR/EN, light/dark, idle vault lock, tray scheduler, thresholds, self-backup, toasts, and notification history." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
@@ -19,8 +18,8 @@
                         <ComboBoxItem Content="Dark"/>
                         <ComboBoxItem Content="Light"/>
                     </ComboBox>
-                    <TextBlock Text="Idle Lock (minutes, 0=off):" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
-                    <TextBox Text="{Binding Main.SettingsIdleLockMinutes}" Width="70"/>
+                    <TextBlock Text="Require password after inactivity (min):" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                    <TextBox Text="{Binding Main.SettingsIdleLockMinutes}" Width="60" ToolTip="Minimum 30 minutes (default 30)"/>
                     <CheckBox Content="Windows Toasts" IsChecked="{Binding Main.SettingsEnableToasts}"/>
                 </WrapPanel>
                 <WrapPanel>
@@ -41,7 +40,7 @@
                     <TextBox Text="{Binding Main.SettingsSelfBackupKeep}" Width="60"/>
                     <Button Content="Save Settings" Command="{Binding Main.SaveSettingsCommand}" Style="{StaticResource PrimaryButton}"/>
                 </WrapPanel>
-                <TextBlock Text="Shortcuts: F5 refresh all · Ctrl+1 Status · Ctrl+2 Deploy · Ctrl+3 Parameters · Ctrl+4 Logs · Ctrl+5 Audit · Ctrl+6 Secrets · Ctrl+7 Operations · Ctrl+8 Settings · Ctrl+L lock vault · Esc stop log stream." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                <TextBlock Text="Shortcuts: F5 refresh · Ctrl+1..8 pages · Esc stop stream." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
             </StackPanel>
         </Border>
 

@@ -54,6 +54,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource _operationCts;
     private CancellationTokenSource _logCts;
     private bool _uiReady;
+    private bool _initialized;
     private readonly string _logFilePath;
 
     public LocaleeRuntime Runtime => _runtime;
@@ -140,7 +141,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _isLocked;
 
     [ObservableProperty]
-    private string _vaultModeText = "Locked";
+    private bool _isAuthSetupRequired;
+
+    [ObservableProperty]
+    private string _vaultModeText = "Vault locked";
 
     [ObservableProperty]
     private string _activeOperation = string.Empty;
@@ -167,7 +171,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _settingsTheme = "Dark";
 
     [ObservableProperty]
-    private int _settingsIdleLockMinutes = 15;
+    private int _settingsIdleLockMinutes = 30;
 
     [ObservableProperty]
     private bool _settingsEnableToasts = true;
@@ -221,25 +225,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _runtime.Notifications.NotificationAdded += OnNotificationAdded;
     }
 
-    public async Task InitializeAsync()
+    public void BeginLocked()
     {
-        try
-        {
-            await _runtime.Vault.UnlockAsync(null).ConfigureAwait(true);
-            IsVaultUnlocked = _runtime.Vault.IsUnlocked;
-            IsLocked = !IsVaultUnlocked;
-            VaultModeText = IsVaultUnlocked ? _runtime.Vault.Mode.ToString() : "Locked";
-            if (IsVaultUnlocked)
-            {
-                await _runtime.Vault.PopulateRedactorAsync(_runtime.Redactor).ConfigureAwait(true);
-            }
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Vault unlock note: {_runtime.Redactor.Redact(ex.Message)}");
-            IsLocked = true;
-            IsVaultUnlocked = false;
-        }
+        IsAuthSetupRequired = !_runtime.AppLock.HasPassword;
+        IsLocked = true;
+        IsVaultUnlocked = false;
+        RefreshVaultModeText();
+        StatusMessage = IsAuthSetupRequired
+            ? "Create an app password to protect Localee."
+            : "Enter your app password to unlock Localee.";
+    }
+
+    public async Task InitializeAsync(string vaultPassword = null)
+    {
+        _initialized = true;
+        IsLocked = false;
+        await UnlockVaultAfterAuthAsync(vaultPassword).ConfigureAwait(true);
 
         await RefreshAllDataAsync().ConfigureAwait(true);
         await ImportAllLocalRepoEnvsAsync().ConfigureAwait(true);
@@ -250,32 +251,90 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        _runtime.Notifications.NotificationAdded -= OnNotificationAdded;
-        _envPullCts?.Cancel();
-        _envPullCts?.Dispose();
-        _operationCts?.Dispose();
-        _logCts?.Dispose();
-    }
-
-    public async Task<bool> UnlockWithPasswordAsync(string password)
+    private async Task UnlockVaultAfterAuthAsync(string vaultPassword)
     {
         try
         {
-            var ok = await _runtime.Vault.UnlockAsync(password).ConfigureAwait(true);
-            if (!ok)
+            var unlocked = await _runtime.Vault.UnlockAsync(null).ConfigureAwait(true);
+            if (!unlocked && !string.IsNullOrEmpty(vaultPassword))
             {
-                StatusMessage = "Incorrect master password.";
-                return false;
+                unlocked = await _runtime.Vault.UnlockAsync(vaultPassword).ConfigureAwait(true);
             }
 
-            await _runtime.Vault.PopulateRedactorAsync(_runtime.Redactor).ConfigureAwait(true);
-            IsVaultUnlocked = true;
+            IsVaultUnlocked = unlocked;
+            if (unlocked)
+            {
+                await _runtime.Vault.PopulateRedactorAsync(_runtime.Redactor).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Vault unlock note: {_runtime.Redactor.Redact(ex.Message)}");
+            IsVaultUnlocked = false;
+        }
+
+        RefreshVaultModeText();
+    }
+
+    private void RefreshVaultModeText()
+    {
+        if (!_runtime.Vault.IsUnlocked)
+        {
+            VaultModeText = "Vault locked";
+            return;
+        }
+
+        VaultModeText = _runtime.Vault.Mode == VaultMode.DpapiAndMasterPassword
+            ? "Vault unlocked (master password)"
+            : "Vault unlocked (Windows)";
+    }
+
+    public async Task<bool> SubmitAuthAsync(string password, string confirmPassword = null)
+    {
+        try
+        {
+            if (IsAuthSetupRequired)
+            {
+                if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
+                {
+                    StatusMessage = "Password must be at least 6 characters.";
+                    return false;
+                }
+
+                if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
+                {
+                    StatusMessage = "Passwords do not match.";
+                    return false;
+                }
+
+                await _runtime.AppLock.SetPasswordAsync(password).ConfigureAwait(true);
+                IsAuthSetupRequired = false;
+            }
+            else
+            {
+                var ok = await _runtime.AppLock.VerifyPasswordAsync(password).ConfigureAwait(true);
+                if (!ok)
+                {
+                    StatusMessage = "Incorrect password.";
+                    return false;
+                }
+            }
+
             IsLocked = false;
-            VaultModeText = _runtime.Vault.Mode.ToString();
-            StatusMessage = "Vault unlocked.";
-            await RefreshAllDataAsync().ConfigureAwait(true);
+            if (!_initialized)
+            {
+                await InitializeAsync(password).ConfigureAwait(true);
+            }
+            else
+            {
+                await UnlockVaultAfterAuthAsync(password).ConfigureAwait(true);
+                if (IsVaultUnlocked)
+                {
+                    await RefreshSecretsAsync().ConfigureAwait(true);
+                }
+            }
+
+            StatusMessage = "Unlocked.";
             return true;
         }
         catch (Exception ex)
@@ -283,6 +342,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusMessage = $"Unlock failed: {_runtime.Redactor.Redact(ex.Message)}";
             return false;
         }
+    }
+
+    public void LockApp(string reason = null)
+    {
+        _runtime.Vault.Lock();
+        IsVaultUnlocked = false;
+        IsLocked = true;
+        IsAuthSetupRequired = false;
+        RevealedSecretValue = string.Empty;
+        RefreshVaultModeText();
+        StatusMessage = reason ?? "Localee is locked. Enter your app password to continue.";
+        AppendLog(">>> App locked (" + (reason ?? "manual lock") + ")");
+    }
+
+    public void Dispose()
+    {
+        _runtime.Notifications.NotificationAdded -= OnNotificationAdded;
+        _envPullCts?.Cancel();
+        _envPullCts?.Dispose();
+        _operationCts?.Dispose();
+        _logCts?.Dispose();
     }
 
     [RelayCommand]
@@ -298,17 +378,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CurrentNavKey = key;
             CurrentPage = page;
         }
-    }
-
-    [RelayCommand]
-    private void LockVault()
-    {
-        _runtime.Vault.Lock();
-        IsVaultUnlocked = false;
-        IsLocked = true;
-        VaultModeText = "Locked";
-        StatusMessage = "Vault locked (in-memory encryption keys zeroed).";
-        AppendLog(">>> Vault locked by operator.");
     }
 
     [RelayCommand]
@@ -503,7 +572,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         SettingsLanguage = string.IsNullOrWhiteSpace(s.Language) ? "en" : s.Language;
         SettingsTheme = string.IsNullOrWhiteSpace(s.Theme) ? "Dark" : s.Theme;
-        SettingsIdleLockMinutes = s.IdleLockMinutes;
+        SettingsIdleLockMinutes = s.IdleLockMinutes < 30 ? 30 : s.IdleLockMinutes;
         SettingsEnableToasts = s.EnableWindowsToasts;
         SettingsCertWarnDays = s.CertWarnDays;
         SettingsCertCriticalDays = s.CertCriticalDays;

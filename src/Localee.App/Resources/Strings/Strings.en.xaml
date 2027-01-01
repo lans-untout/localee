@@ -25,11 +25,18 @@
     <sys:String x:Key="BtnDeploy">Deploy</sys:String>
     <sys:String x:Key="BtnRollback">Rollback</sys:String>
     <sys:String x:Key="BtnLock">Lock Vault</sys:String>
-    <sys:String x:Key="BtnUnlock">Unlock Vault</sys:String>
+    <sys:String x:Key="BtnUnlock">Unlock</sys:String>
+    <sys:String x:Key="BtnSetPassword">Set Password</sys:String>
+    <sys:String x:Key="LblConfirmPassword">Confirm password</sys:String>
+    <sys:String x:Key="LblAuthSetupTitle">Protect Localee</sys:String>
+    <sys:String x:Key="LblAuthSetupPrompt">Create an app password (at least 6 characters). You will need it every time Localee starts and after 30 minutes of inactivity.</sys:String>
     <sys:String x:Key="BtnCancel">Cancel Run</sys:String>
     <sys:String x:Key="BtnTerminal">Open Terminal</sys:String>
     <sys:String x:Key="BtnDiagnostics">Export Diagnostics (.zip)</sys:String>
-    <sys:String x:Key="LblLiveLog">Live Redacted Output</sys:String>
-    <sys:String x:Key="LblLockedTitle">Localee Vault Locked</sys:String>
-    <sys:String x:Key="LblLockedPrompt">Enter master password to unlock local secrets and resume operations.</sys:String>
+    <sys:String x:Key="LblLiveLog">Live Output</sys:String>
+    <sys:String x:Key="BtnShowConsole">Show Console</sys:String>
+    <sys:String x:Key="BtnHideConsole">Hide Console</sys:String>
+    <sys:String x:Key="BtnStopStreaming">Stop Streaming</sys:String>
+    <sys:String x:Key="LblLockedTitle">Localee is locked</sys:String>
+    <sys:String x:Key="LblLockedPrompt">Enter your app password to continue.</sys:String>
 </ResourceDictionary>

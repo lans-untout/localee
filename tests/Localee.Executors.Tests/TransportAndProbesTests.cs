@@ -123,6 +123,80 @@ public sealed class TransportAndProbesTests
         Assert.Equal("Fix cache header", notes.Commits[0].Message);
     }
 
+    [Fact]
+    public async Task GitHubActionsClientListsWorkflowsRunsAndDispatchesWorkflow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = new GitHubActionsStubHandler();
+        using var http = new HttpClient(handler);
+        var client = new GitHubActionsClient(http);
+
+        var workflows = await client.ListWorkflowsAsync("lans-untout/kissidougou", "pat-123", ct);
+        Assert.Single(workflows);
+        Assert.Equal("Build and Push", workflows[0].DisplayName);
+        Assert.Equal(42, workflows[0].Id);
+
+        var runs = await client.ListRunsAsync("lans-untout/kissidougou", "pat-123", 10, ct);
+        Assert.Single(runs);
+        Assert.Equal("Build and Push", runs[0].WorkflowName);
+        Assert.Equal("main", runs[0].Branch);
+        Assert.Equal("completed (success)", runs[0].StateText);
+        Assert.StartsWith("https://github.com/", runs[0].HtmlUrl, StringComparison.Ordinal);
+
+        await client.TriggerWorkflowAsync("lans-untout/kissidougou", "42", "release", "pat-123", ct);
+        Assert.Contains("\"ref\":\"release\"", handler.LastDispatchBody, StringComparison.Ordinal);
+        Assert.Equal("Bearer pat-123", handler.LastAuthorization);
+    }
+
+    private sealed class GitHubActionsStubHandler : HttpMessageHandler
+    {
+        public string LastDispatchBody { get; private set; } = string.Empty;
+        public string LastAuthorization { get; private set; } = string.Empty;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.ToString() ?? string.Empty;
+            if (request.Method == HttpMethod.Post && url.Contains("/dispatches", StringComparison.Ordinal))
+            {
+                LastDispatchBody = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+                LastAuthorization = request.Headers.Authorization?.ToString() ?? string.Empty;
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            if (url.Contains("/actions/workflows?", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""
+                        {
+                          "total_count": 1,
+                          "workflows": [
+                            { "id": 42, "name": "Build and Push", "path": ".github/workflows/build.yml", "state": "active", "html_url": "https://github.com/lans-untout/kissidougou/actions/workflows/build.yml" }
+                          ]
+                        }
+                        """, Encoding.UTF8, "application/json")
+                };
+            }
+
+            if (url.Contains("/actions/runs?", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""
+                        {
+                          "total_count": 1,
+                          "workflow_runs": [
+                            { "id": 99, "name": "Build and Push", "display_title": "Build main", "event": "push", "head_branch": "main", "status": "completed", "conclusion": "success", "created_at": "2026-06-01T10:00:00Z", "updated_at": "2026-06-01T10:05:00Z", "html_url": "https://github.com/lans-untout/kissidougou/actions/runs/99" }
+                          ]
+                        }
+                        """, Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
     private sealed class StatefulMockSshSession : ISshSession
     {
         private bool _lockHeld;

@@ -7,88 +7,167 @@
             <TextBlock Text="{Binding Main.SelectedEnvironment.Name}" Style="{StaticResource H1Style}" Foreground="{DynamicResource AccentBrush}"/>
         </StackPanel>
 
-        <Border Style="{StaticResource CardStyle}">
-            <StackPanel>
-                <TextBlock Text="Release Version &amp; Deploy (immutable GHCR tags/digests, explicit confirmation, dry-run)" Style="{StaticResource H2Style}"/>
-                <WrapPanel>
-                    <TextBlock Text="Target version/tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding Main.DeployTag}" Width="160"/>
-                    <Button Content="List GHCR Versions" Command="{Binding Main.RefreshGhcrTagsCommand}"/>
-                    <Button Content="Preflight" Command="{Binding Main.RefreshPreflightCommand}"/>
-                    <Button Content="Dry-Run" Command="{Binding Main.DeployDryRunCommand}"/>
-                    <Button Content="Deploy" Command="{Binding Main.DeployExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
-                </WrapPanel>
-                <WrapPanel>
-                    <TextBlock Text="Rollback version/tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding Main.RollbackTagInput}" Width="160"/>
-                    <Button Content="Rollback Dry-Run" Command="{Binding Main.RollbackDryRunCommand}"/>
-                    <Button Content="Rollback" Command="{Binding Main.RollbackExecuteCommand}" Style="{StaticResource DangerButton}"/>
-                    <Button Content="Navigate: Parameters" Command="{Binding Main.NavigateCommand}" CommandParameter="parameters"/>
-                </WrapPanel>
-                <TextBlock Text="Preflight Checks" Style="{StaticResource MutedText}" Margin="0,4,0,2"/>
-                <DataGrid ItemsSource="{Binding Main.PreflightChecks}" MinHeight="70" MaxHeight="140">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
-                        <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="220"/>
-                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock Text="Available GHCR Versions (read-only)" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
-                <DataGrid ItemsSource="{Binding Main.GhcrTags}" SelectedItem="{Binding Main.SelectedGhcrTag}" MinHeight="70" MaxHeight="140">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Tag/Version" Binding="{Binding Tag}" Width="150"/>
-                        <DataGridTextColumn Header="Digest" Binding="{Binding Digest}" Width="260"/>
-                        <DataGridTextColumn Header="Repository" Binding="{Binding Repository}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </StackPanel>
-        </Border>
+        <TabControl>
+            <TabItem Header="Deploy">
+                <StackPanel>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Release" Style="{StaticResource H2Style}"/>
+                            <WrapPanel>
+                                <TextBlock Text="Target tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding Main.DeployTag}" Width="150"/>
+                                <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" ToolTip="Trigger the selected GitHub Actions workflow for this app"/>
+                                <Button Content="List GHCR Versions" Command="{Binding Main.RefreshGhcrTagsCommand}"/>
+                                <Button Content="Preflight" Command="{Binding Main.RefreshPreflightCommand}"/>
+                                <Button Content="Dry-Run" Command="{Binding Main.DeployDryRunCommand}"/>
+                                <Button Content="Deploy" Command="{Binding Main.DeployExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <TextBlock Text="Rollback tag:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding Main.RollbackTagInput}" Width="150"/>
+                                <Button Content="Dry-Run" Command="{Binding Main.RollbackDryRunCommand}"/>
+                                <Button Content="Rollback" Command="{Binding Main.RollbackExecuteCommand}" Style="{StaticResource DangerButton}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
 
-        <Border Style="{StaticResource CardStyle}">
-            <StackPanel>
-                <TextBlock Text="Promote From Another Environment (envs, versions + config key diff)" Style="{StaticResource H2Style}"/>
-                <WrapPanel>
-                    <TextBlock Text="Source env:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox ItemsSource="{Binding Main.FilteredEnvironments}" DisplayMemberPath="Name" SelectedItem="{Binding Main.PromoteSourceEnvironment}" Width="240"/>
-                    <Button Content="Compare Config Keys" Command="{Binding Main.CompareEnvironmentsCommand}"/>
-                    <Button Content="Promote Dry-Run" Command="{Binding Main.PromoteDryRunCommand}"/>
-                    <Button Content="Promote Execute" Command="{Binding Main.PromoteExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
-                </WrapPanel>
-                <DataGrid ItemsSource="{Binding Main.CrossEnvDiffItems}" MinHeight="70" MaxHeight="150">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="220"/>
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150"/>
-                        <DataGridTextColumn Header="Source (masked)" Binding="{Binding SourceValueMasked}" Width="220"/>
-                        <DataGridTextColumn Header="Target (masked)" Binding="{Binding TargetValueMasked}" Width="220"/>
-                        <DataGridCheckBoxColumn Header="Secret" Binding="{Binding IsSecretRef}" Width="70"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <TextBlock Text="Commit / Release Notes Between Current &amp; Target Version" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
-                <DataGrid ItemsSource="{Binding Main.ReleaseCommits}" MinHeight="60" MaxHeight="130">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="SHA" Binding="{Binding ShortSha}" Width="90"/>
-                        <DataGridTextColumn Header="Author" Binding="{Binding Author}" Width="150"/>
-                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </StackPanel>
-        </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Preflight Checks" Style="{StaticResource H2Style}"/>
+                            <DataGrid ItemsSource="{Binding Main.PreflightChecks}" MinHeight="70" MaxHeight="150">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
+                                    <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="220"/>
+                                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
 
-        <Border Style="{StaticResource CardStyle}">
-            <StackPanel>
-                <TextBlock Text="Deploy History for This Environment" Style="{StaticResource H2Style}"/>
-                <DataGrid ItemsSource="{Binding Main.EnvRuns}" SelectedItem="{Binding Main.SelectedEnvRun}" MinHeight="80" MaxHeight="200">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="110"/>
-                        <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="130"/>
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
-                        <DataGridCheckBoxColumn Header="Dry" Binding="{Binding DryRun}" Width="50"/>
-                        <DataGridTextColumn Header="Tag" Binding="{Binding TargetTag}" Width="110"/>
-                        <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="170"/>
-                        <DataGridTextColumn Header="Summary" Binding="{Binding Summary}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </StackPanel>
-        </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="GHCR Versions" Style="{StaticResource H2Style}"/>
+                            <DataGrid ItemsSource="{Binding Main.GhcrTags}" SelectedItem="{Binding Main.SelectedGhcrTag}" MinHeight="70" MaxHeight="150">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Tag/Version" Binding="{Binding Tag}" Width="150"/>
+                                    <DataGridTextColumn Header="Digest" Binding="{Binding Digest}" Width="260"/>
+                                    <DataGridTextColumn Header="Repository" Binding="{Binding Repository}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Build &amp; Actions">
+                <StackPanel>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Build (GitHub Actions)" Style="{StaticResource H2Style}"/>
+                            <TextBlock Text="{Binding Main.GitHubRepoText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <TextBlock Text="Git ref:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding Main.BuildRef}" Width="130" ToolTip="Branch or tag to build"/>
+                                <TextBlock Text="Workflow:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox ItemsSource="{Binding Main.Workflows}" DisplayMemberPath="DisplayName" SelectedItem="{Binding Main.SelectedWorkflow}" Width="210" ToolTip="GitHub Actions workflow to trigger"/>
+                                <Button Content="Load Actions" Command="{Binding Main.RefreshGitHubActionsCommand}"/>
+                                <Button Content="Open Actions Page" Command="{Binding Main.OpenGitHubActionsPageCommand}"/>
+                                <Button Content="Build" Command="{Binding Main.TriggerBuildCommand}" Style="{StaticResource PrimaryButton}"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Main.GitHubActionsStatus}" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="Token: environment GitHub Token Ref, or vault secret global/GITHUB_TOKEN. From terminal: localee vault set global/GITHUB_TOKEN --value &lt;token&gt;" Style="{StaticResource MutedText}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Recent Actions" Style="{StaticResource H2Style}"/>
+                            <DataGrid ItemsSource="{Binding Main.WorkflowRuns}" MinHeight="140" MaxHeight="420">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Action (click to open)" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Title}"
+                                                        Command="{Binding DataContext.Main.OpenUrlCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                                        CommandParameter="{Binding HtmlUrl}"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Foreground="{DynamicResource AccentBrush}"
+                                                        Padding="2,0"
+                                                        Margin="0"
+                                                        HorizontalContentAlignment="Left"
+                                                        ToolTip="Open this run in GitHub"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Workflow" Binding="{Binding WorkflowName}" Width="150"/>
+                                    <DataGridTextColumn Header="Branch" Binding="{Binding Branch}" Width="110"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding StateText}" Width="140"/>
+                                    <DataGridTextColumn Header="Updated" Binding="{Binding UpdatedText}" Width="140"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Promote">
+                <StackPanel>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Promote From Another Environment" Style="{StaticResource H2Style}"/>
+                            <WrapPanel>
+                                <TextBlock Text="Source env:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox ItemsSource="{Binding Main.FilteredEnvironments}" DisplayMemberPath="Name" SelectedItem="{Binding Main.PromoteSourceEnvironment}" Width="180"/>
+                                <Button Content="Compare Config Keys" Command="{Binding Main.CompareEnvironmentsCommand}"/>
+                                <Button Content="Dry-Run" Command="{Binding Main.PromoteDryRunCommand}"/>
+                                <Button Content="Promote" Command="{Binding Main.PromoteExecuteCommand}" Style="{StaticResource PrimaryButton}"/>
+                            </WrapPanel>
+                            <DataGrid ItemsSource="{Binding Main.CrossEnvDiffItems}" MinHeight="80" MaxHeight="200">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="200"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="130"/>
+                                    <DataGridTextColumn Header="Source (masked)" Binding="{Binding SourceValueMasked}" Width="200"/>
+                                    <DataGridTextColumn Header="Target (masked)" Binding="{Binding TargetValueMasked}" Width="200"/>
+                                    <DataGridCheckBoxColumn Header="Secret" Binding="{Binding IsSecretRef}" Width="60"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Release Notes (current → target)" Style="{StaticResource H2Style}"/>
+                            <DataGrid ItemsSource="{Binding Main.ReleaseCommits}" MinHeight="70" MaxHeight="200">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="SHA" Binding="{Binding ShortSha}" Width="90"/>
+                                    <DataGridTextColumn Header="Author" Binding="{Binding Author}" Width="150"/>
+                                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="History">
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Deploy History" Style="{StaticResource H2Style}"/>
+                        <DataGrid ItemsSource="{Binding Main.EnvRuns}" SelectedItem="{Binding Main.SelectedEnvRun}" MinHeight="160" MaxHeight="460">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Run" Binding="{Binding RunId}" Width="110"/>
+                                <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="130"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90"/>
+                                <DataGridCheckBoxColumn Header="Dry" Binding="{Binding DryRun}" Width="50"/>
+                                <DataGridTextColumn Header="Tag" Binding="{Binding TargetTag}" Width="110"/>
+                                <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="170"/>
+                                <DataGridTextColumn Header="Summary" Binding="{Binding Summary}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+        </TabControl>
     </StackPanel>
 </UserControl>

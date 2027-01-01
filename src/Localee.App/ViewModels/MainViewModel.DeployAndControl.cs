@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -31,6 +33,21 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private GhcrTagInfo _selectedGhcrTag;
+
+    [ObservableProperty]
+    private string _buildRef = "main";
+
+    [ObservableProperty]
+    private GitHubWorkflowInfo _selectedWorkflow;
+
+    [ObservableProperty]
+    private string _gitHubRepoText = "No GitHub repository configured for this app.";
+
+    [ObservableProperty]
+    private string _gitHubActionsStatus = "Load actions to see workflows and recent runs.";
+
+    public ObservableCollection<GitHubWorkflowInfo> Workflows { get; } = [];
+    public ObservableCollection<GitHubWorkflowRunInfo> WorkflowRuns { get; } = [];
 
     [ObservableProperty]
     private ContainerStatus _selectedContainer;
@@ -92,6 +109,7 @@ public sealed partial class MainViewModel
 
         DeployTag = value.CurrentRelease?.Tag ?? "latest";
         RollbackTagInput = value.ReleaseHistory.FirstOrDefault()?.Tag ?? string.Empty;
+        ResetGitHubActionsForApp(Apps.FirstOrDefault(a => string.Equals(a.Id, value.AppId, StringComparison.OrdinalIgnoreCase)));
         NewConfigFilePath = PosixShell.CombineUnixPath(value.DeployPath, value.EnvFile);
         MaintenanceEnabled = value.Maintenance.Enabled;
         MaintenanceAllowIpsText = string.Join(", ", value.Maintenance.AllowIps);
@@ -172,6 +190,180 @@ public sealed partial class MainViewModel
 
             return $"Found {GhcrTags.Count} tag(s) for {repo}.";
         }).ConfigureAwait(true);
+    }
+
+    private void ResetGitHubActionsForApp(AppDefinition app)
+    {
+        Workflows.Clear();
+        WorkflowRuns.Clear();
+        SelectedWorkflow = null;
+        var repo = app?.GitHubRepo;
+        GitHubRepoText = string.IsNullOrWhiteSpace(repo)
+            ? "No GitHub repository configured for this app."
+            : repo.Trim().Trim('/');
+        GitHubActionsStatus = string.IsNullOrWhiteSpace(repo)
+            ? "Set GitHubRepo on the app to load GitHub Actions."
+            : "Load actions to see workflows and recent runs. Token: environment GitHub Token Ref, or CLI secret global/GITHUB_TOKEN.";
+    }
+
+    [RelayCommand]
+    private async Task RefreshGitHubActionsAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        await RunOperationAsync("Load GitHub Actions", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var app = ws.FindApp(env.AppId);
+            var repo = (app?.GitHubRepo ?? string.Empty).Trim().Trim('/');
+            if (string.IsNullOrWhiteSpace(repo))
+            {
+                throw new InvalidOperationException("No GitHub repository configured for this app.");
+            }
+
+            await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
+            var token = await ResolveGitHubTokenAsync(env, ct).ConfigureAwait(true);
+            var workflows = await _runtime.GitHubActionsClient.ListWorkflowsAsync(repo, token, ct).ConfigureAwait(true);
+            Workflows.Clear();
+            foreach (var workflow in workflows)
+            {
+                Workflows.Add(workflow);
+            }
+
+            SelectedWorkflow = PickDefaultWorkflow(Workflows);
+            var runs = await _runtime.GitHubActionsClient.ListRunsAsync(repo, token, 20, ct).ConfigureAwait(true);
+            WorkflowRuns.Clear();
+            foreach (var run in runs)
+            {
+                WorkflowRuns.Add(run);
+            }
+
+            GitHubRepoText = repo;
+            GitHubActionsStatus = $"{repo}: {Workflows.Count} workflow(s), {WorkflowRuns.Count} recent run(s).";
+            return GitHubActionsStatus;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task TriggerBuildAsync()
+    {
+        var env = SelectedEnvironment;
+        if (env is null)
+        {
+            StatusMessage = "Select an environment first.";
+            return;
+        }
+
+        await RunOperationAsync("Build (GitHub Actions)", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var app = ws.FindApp(env.AppId);
+            var repo = (app?.GitHubRepo ?? string.Empty).Trim().Trim('/');
+            if (string.IsNullOrWhiteSpace(repo))
+            {
+                throw new InvalidOperationException("No GitHub repository configured for this app.");
+            }
+
+            await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
+            var token = await ResolveGitHubTokenAsync(env, ct).ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new InvalidOperationException("No GitHub token found. Store one from a terminal with: localee vault set global/GITHUB_TOKEN --value <token> (PAT with Actions write access), then retry or set GitHub Token Ref on the environment.");
+            }
+
+            if (Workflows.Count == 0)
+            {
+                var loadedWorkflows = await _runtime.GitHubActionsClient.ListWorkflowsAsync(repo, token, ct).ConfigureAwait(true);
+                Workflows.Clear();
+                foreach (var workflow in loadedWorkflows)
+                {
+                    Workflows.Add(workflow);
+                }
+
+                SelectedWorkflow = PickDefaultWorkflow(Workflows);
+            }
+
+            var selected = SelectedWorkflow ?? PickDefaultWorkflow(Workflows);
+            if (selected is null)
+            {
+                throw new InvalidOperationException("No GitHub Actions workflow found for this repository.");
+            }
+
+            SelectedWorkflow = selected;
+            var gitRef = string.IsNullOrWhiteSpace(BuildRef) ? "main" : BuildRef.Trim();
+            var workflowRef = selected.Id > 0
+                ? selected.Id.ToString(CultureInfo.InvariantCulture)
+                : selected.Path;
+            await _runtime.GitHubActionsClient.TriggerWorkflowAsync(repo, workflowRef, gitRef, token, ct).ConfigureAwait(true);
+
+            try
+            {
+                var runs = await _runtime.GitHubActionsClient.ListRunsAsync(repo, token, 20, ct).ConfigureAwait(true);
+                WorkflowRuns.Clear();
+                foreach (var run in runs)
+                {
+                    WorkflowRuns.Add(run);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog("GitHub Actions refresh after build failed: " + _runtime.Redactor.Redact(ex.Message));
+            }
+
+            GitHubRepoText = repo;
+            GitHubActionsStatus = $"Triggered '{selected.DisplayName}' on {gitRef} ({repo}).";
+            return GitHubActionsStatus;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            StatusMessage = "No valid link to open.";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "Could not open browser: " + _runtime.Redactor.Redact(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenGitHubActionsPage()
+    {
+        var repo = (GitHubRepoText ?? string.Empty).Trim().Trim('/');
+        if (string.IsNullOrWhiteSpace(repo) || !repo.Contains('/', StringComparison.Ordinal))
+        {
+            StatusMessage = "No GitHub repository configured for this app.";
+            return;
+        }
+
+        OpenUrl($"https://github.com/{repo}/actions");
+    }
+
+    private static GitHubWorkflowInfo PickDefaultWorkflow(IEnumerable<GitHubWorkflowInfo> workflows)
+    {
+        var list = workflows?.ToList() ?? [];
+        return list.FirstOrDefault(w =>
+                   w.DisplayName.Contains("build", StringComparison.OrdinalIgnoreCase) ||
+                   w.Path.Contains("build", StringComparison.OrdinalIgnoreCase))
+               ?? list.FirstOrDefault(w =>
+                   w.DisplayName.Contains("deploy", StringComparison.OrdinalIgnoreCase) ||
+                   w.Path.Contains("deploy", StringComparison.OrdinalIgnoreCase))
+               ?? list.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -1018,6 +1210,57 @@ public sealed partial class MainViewModel
             var res = await _runtime.DiagnosticsCollector.ExportBundleAsync(ws, target, path, ct).ConfigureAwait(true);
             return $"Diagnostics bundle written: {res.OutputZipPath} ({res.FileCount} files, {res.RedactedMatchCount} redactions, {res.SizeBytes} bytes).";
         }).ConfigureAwait(true);
+    }
+
+    private async Task RefreshVaultFromDiskIfPossibleAsync(CancellationToken ct)
+    {
+        if (!IsVaultUnlocked)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _runtime.Vault.UnlockAsync(null, ct).ConfigureAwait(true))
+            {
+                await _runtime.Vault.PopulateRedactorAsync(_runtime.Redactor, ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Vault refresh note: " + _runtime.Redactor.Redact(ex.Message));
+        }
+    }
+
+    private async Task<string> ResolveGitHubTokenAsync(EnvironmentDefinition env, CancellationToken ct)
+    {
+        if (!IsVaultUnlocked)
+        {
+            return null;
+        }
+
+        var token = await ResolveSecretRefAsync(env.GitHubTokenSecretRef, ct).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            return token;
+        }
+
+        token = await ResolveSecretRefAsync(env.GhcrTokenSecretRef, ct).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            return token;
+        }
+
+        foreach (var fallbackId in new[] { "global/GITHUB_TOKEN", "global/GHCR_PAT" })
+        {
+            token = await ResolveSecretRefAsync(fallbackId, ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                return token;
+            }
+        }
+
+        return null;
     }
 
     private async Task<string> ResolveSecretRefAsync(string secretRef, CancellationToken ct)

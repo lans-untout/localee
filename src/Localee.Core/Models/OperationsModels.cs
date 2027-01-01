@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace Localee.Core.Models;
@@ -354,6 +355,32 @@ public sealed class ReleaseNotesDiff
     public int BehindBy { get; set; }
     public List<CommitSummary> Commits { get; set; } = [];
     public string Error { get; set; }
+}
+
+public sealed class GitHubWorkflowInfo
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Path : Name;
+}
+
+public sealed class GitHubWorkflowRunInfo
+{
+    public long Id { get; set; }
+    public string WorkflowName { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Event { get; set; } = string.Empty;
+    public string Branch { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string Conclusion { get; set; } = string.Empty;
+    public DateTimeOffset? CreatedAtUtc { get; set; }
+    public DateTimeOffset? UpdatedAtUtc { get; set; }
+    public string HtmlUrl { get; set; } = string.Empty;
+    public string StateText => string.IsNullOrWhiteSpace(Conclusion) ? Status : $"{Status} ({Conclusion})";
+    public string UpdatedText => UpdatedAtUtc.HasValue ? UpdatedAtUtc.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : string.Empty;
 }
 
 public sealed class DatabaseLockInfo

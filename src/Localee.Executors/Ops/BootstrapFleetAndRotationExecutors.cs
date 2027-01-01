@@ -681,6 +681,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
     public JsonlRunStore RunStore { get; }
     public FileConfigSnapshotStore SnapshotStore { get; }
     public EncryptedSecretVault Vault { get; }
+    public AppLockService AppLock { get; }
     public EncryptedBundlePortabilityService Portability { get; }
     public SelfBackupService SelfBackup { get; }
     public InMemoryNotificationService Notifications { get; }
@@ -693,6 +694,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
     public DnsProbe DnsProbe { get; }
     public GhcrRegistryClient RegistryClient { get; }
     public GitHubReleaseNotesClient ReleaseNotesClient { get; }
+    public GitHubActionsClient GitHubActionsClient { get; }
     public DockerComposeExecutor ComposeExecutor { get; }
     public ConfigManager ConfigManager { get; }
     public SystemdTimerManager TimerManager { get; }
@@ -719,6 +721,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
         RunStore = new JsonlRunStore(Paths, Redactor);
         SnapshotStore = new FileConfigSnapshotStore(Paths);
         Vault = new EncryptedSecretVault(Paths, RunStore);
+        AppLock = new AppLockService(Paths);
         Portability = new EncryptedBundlePortabilityService(WorkspaceStore, SettingsStore, Vault);
         SelfBackup = new SelfBackupService(Paths, SettingsStore, Portability, RunStore);
         Notifications = new InMemoryNotificationService();
@@ -732,6 +735,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
         DnsProbe = new DnsProbe();
         RegistryClient = new GhcrRegistryClient();
         ReleaseNotesClient = new GitHubReleaseNotesClient();
+        GitHubActionsClient = new GitHubActionsClient();
 
         ComposeExecutor = new DockerComposeExecutor();
         ConfigManager = new ConfigManager(SnapshotStore, RunStore);

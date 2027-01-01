@@ -3,15 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{DynamicResource NavStatus}" Style="{StaticResource H1Style}"/>
-        <TextBlock Text="One page for all apps: each row is an app, each rectangular box is a status category (Health, Certificate, Server, Drift, Maintenance). Hover a box for details." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
 
-        <WrapPanel Margin="0,0,0,6">
-            <Button Content="Refresh Status Matrix" Command="{Binding Main.RefreshStatusMatrixCommand}" Style="{StaticResource PrimaryButton}"/>
-            <Button Content="{DynamicResource BtnCancel}" Command="{Binding Main.CancelRunCommand}"/>
-        </WrapPanel>
-
-        <TextBlock Text="{Binding Main.WorkspaceSummaryText}" Style="{StaticResource BodyText}" Margin="0,2,0,2"/>
-        <TextBlock Text="{Binding Main.MatrixSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+        <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Left" Content="Refresh Status Matrix" Command="{Binding Main.RefreshStatusMatrixCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0"/>
+            <TextBlock Text="{Binding Main.MatrixSummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+        </DockPanel>
 
         <Border Style="{StaticResource CardStyle}" Padding="6">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
@@ -20,9 +16,8 @@
                         <DataTemplate>
                             <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,8">
                                 <StackPanel Orientation="Horizontal">
-                                    <StackPanel Width="200" VerticalAlignment="Center" Margin="4,0,10,0">
+                                    <StackPanel Width="180" VerticalAlignment="Center" Margin="4,0,10,0">
                                         <TextBlock Text="{Binding AppName}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding AppId}" Foreground="{DynamicResource TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding EnvironmentsText}" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding ReleaseText}" Foreground="{DynamicResource AccentBrush}" FontSize="11" TextWrapping="Wrap"/>
                                     </StackPanel>
@@ -34,14 +29,14 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Width="156" Height="84" Margin="3" CornerRadius="6"
+                                                <Border Width="150" Height="74" Margin="3" CornerRadius="6"
                                                         Background="{DynamicResource BgElevated}"
                                                         BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}"
                                                         BorderThickness="2"
                                                         ToolTip="{Binding Detail}">
                                                     <StackPanel Margin="8,5">
                                                         <TextBlock Text="{Binding Category}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding StatusText}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontWeight="Bold" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,2,0,2"/>
+                                                        <TextBlock Text="{Binding StatusText}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,2"/>
                                                         <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                 </Border>
@@ -56,20 +51,15 @@
             </ScrollViewer>
         </Border>
 
-        <Border Style="{StaticResource CardStyle}">
-            <StackPanel>
-                <TextBlock Text="Legend" Style="{StaticResource H2Style}"/>
-                <StackPanel Orientation="Horizontal">
-                    <Border Width="18" Height="18" CornerRadius="4" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="2" Margin="0,0,6,0"/>
-                    <TextBlock Text="Healthy / OK" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <Border Width="18" Height="18" CornerRadius="4" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="2" Margin="0,0,6,0"/>
-                    <TextBlock Text="Warning / attention" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <Border Width="18" Height="18" CornerRadius="4" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="2" Margin="0,0,6,0"/>
-                    <TextBlock Text="Error / down" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <Border Width="18" Height="18" CornerRadius="4" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource TextMuted}" BorderThickness="2" Margin="0,0,6,0"/>
-                    <TextBlock Text="Not configured / off" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </StackPanel>
-        </Border>
+        <StackPanel Orientation="Horizontal" Margin="2,2,0,0">
+            <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="2" Margin="0,0,5,0"/>
+            <TextBlock Text="OK" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+            <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="2" Margin="0,0,5,0"/>
+            <TextBlock Text="Warning" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+            <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="2" Margin="0,0,5,0"/>
+            <TextBlock Text="Error" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+            <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource TextMuted}" BorderThickness="2" Margin="0,0,5,0"/>
+            <TextBlock Text="Not configured" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+        </StackPanel>
     </StackPanel>
 </UserControl>

@@ -105,6 +105,29 @@ public sealed class VaultTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task AppLockServiceHashesPasswordAndVerifiesIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new LocaleePaths(_tempDir);
+        var lockService = new AppLockService(paths);
+
+        Assert.False(lockService.HasPassword);
+        await Assert.ThrowsAsync<ArgumentException>(() => lockService.SetPasswordAsync("12345", ct));
+
+        await lockService.SetPasswordAsync("CorrectHorse#1", ct);
+        Assert.True(lockService.HasPassword);
+
+        var raw = await File.ReadAllTextAsync(paths.AuthPath, ct);
+        Assert.DoesNotContain("CorrectHorse#1", raw, StringComparison.Ordinal);
+        Assert.True(await lockService.VerifyPasswordAsync("CorrectHorse#1", ct));
+        Assert.False(await lockService.VerifyPasswordAsync("wrong-password", ct));
+        Assert.False(await lockService.VerifyPasswordAsync(string.Empty, ct));
+
+        var reloaded = new AppLockService(paths);
+        Assert.True(await reloaded.VerifyPasswordAsync("CorrectHorse#1", ct));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

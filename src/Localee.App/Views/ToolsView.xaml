@@ -34,7 +34,7 @@
                     <TextBox Text="{Binding Main.MaintenanceCommandInput}" Width="480" ToolTip="Must exactly match env.AllowlistedMaintenanceCommands"/>
                     <Button Content="Run Allowlisted Command" Command="{Binding Main.RunAllowlistedMaintenanceCommandCommand}" Style="{StaticResource PrimaryButton}"/>
                 </WrapPanel>
-                <TextBlock Text="Commands must be explicitly listed in the environment's AllowlistedMaintenanceCommands; arbitrary shell commands are refused." Style="{StaticResource MutedText}"/>
+                <TextBlock Text="Only commands explicitly allowlisted for the environment are accepted." Style="{StaticResource MutedText}"/>
             </StackPanel>
         </Border>
     </StackPanel>

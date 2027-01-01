@@ -70,6 +70,9 @@ public sealed partial class MainViewModel
     private string _envGhcrSecretRefInput = string.Empty;
 
     [ObservableProperty]
+    private string _envGitHubSecretRefInput = string.Empty;
+
+    [ObservableProperty]
     private string _envDatabasesInput = string.Empty;
 
     [ObservableProperty]
@@ -167,6 +170,7 @@ public sealed partial class MainViewModel
         EnvNginxUpstreamInput = env.NginxUpstream ?? string.Empty;
         EnvDockerNetworkInput = env.Settings.DockerNetwork ?? string.Empty;
         EnvGhcrSecretRefInput = env.GhcrTokenSecretRef ?? string.Empty;
+        EnvGitHubSecretRefInput = env.GitHubTokenSecretRef ?? string.Empty;
         EnvDatabasesInput = string.Join(", ", env.BackupPolicy.Databases);
 
         EnvVarRows.Clear();
@@ -1088,6 +1092,7 @@ public sealed partial class MainViewModel
         target.NginxUpstream = string.IsNullOrWhiteSpace(EnvNginxUpstreamInput) ? null : EnvNginxUpstreamInput.Trim();
         target.Settings.DockerNetwork = string.IsNullOrWhiteSpace(EnvDockerNetworkInput) ? null : EnvDockerNetworkInput.Trim();
         target.GhcrTokenSecretRef = string.IsNullOrWhiteSpace(EnvGhcrSecretRefInput) ? null : WrapSecretReference(EnvGhcrSecretRefInput.Trim());
+        target.GitHubTokenSecretRef = string.IsNullOrWhiteSpace(EnvGitHubSecretRefInput) ? null : WrapSecretReference(EnvGitHubSecretRefInput.Trim());
         target.BackupPolicy.Databases = [.. SplitList(EnvDatabasesInput)];
     }
 

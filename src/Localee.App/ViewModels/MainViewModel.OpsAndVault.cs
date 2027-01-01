@@ -480,7 +480,7 @@ public sealed partial class MainViewModel
             {
                 Language = SettingsLanguage,
                 Theme = SettingsTheme,
-                IdleLockMinutes = Math.Max(0, SettingsIdleLockMinutes),
+                IdleLockMinutes = Math.Clamp(SettingsIdleLockMinutes, 30, 1440),
                 EnableWindowsToasts = SettingsEnableToasts,
                 CertWarnDays = Math.Max(1, SettingsCertWarnDays),
                 CertCriticalDays = Math.Max(0, SettingsCertCriticalDays),
@@ -1195,7 +1195,7 @@ public sealed partial class MainViewModel
         await RunOperationAsync("Change master password", async ct =>
         {
             await _runtime.Vault.ChangeMasterPasswordAsync(current, next, ct).ConfigureAwait(true);
-            VaultModeText = _runtime.Vault.Mode.ToString();
+            RefreshVaultModeText();
             return string.IsNullOrEmpty(next)
                 ? "Vault switched to DPAPI-only mode."
                 : "Master password updated (PBKDF2-SHA512 + AES-256-GCM wrapping key replaced).";

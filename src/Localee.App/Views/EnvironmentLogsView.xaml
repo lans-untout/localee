@@ -9,25 +9,24 @@
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-                <TextBlock Text="Containers (select a service before streaming app logs)" Style="{StaticResource H2Style}"/>
                 <WrapPanel>
                     <Button Content="Refresh Containers" Command="{Binding Main.RefreshContainersCommand}" Style="{StaticResource PrimaryButton}"/>
                     <Button Content="Restart Selected/Stack" Command="{Binding Main.RestartSelectedServiceCommand}"/>
                     <Button Content="Start Stack" Command="{Binding Main.StartStackCommand}"/>
                     <Button Content="Stop Stack" Command="{Binding Main.StopStackCommand}"/>
-                    <Button Content="Open Terminal (SSH)" Command="{Binding Main.OpenSshTerminalCommand}"/>
-                    <Button Content="Docker Exec Terminal" Command="{Binding Main.OpenDockerExecTerminalCommand}"/>
-                    <Button Content="Export Diagnostics (.zip)" Command="{Binding Main.ExportDiagnosticsCommand}"/>
+                    <Button Content="Open Terminal" Command="{Binding Main.OpenSshTerminalCommand}"/>
+                    <Button Content="Docker Exec" Command="{Binding Main.OpenDockerExecTerminalCommand}"/>
+                    <Button Content="Export Diagnostics" Command="{Binding Main.ExportDiagnosticsCommand}" ToolTip="Redacted incident bundle (.zip)"/>
                 </WrapPanel>
-                <DataGrid ItemsSource="{Binding Main.Containers}" SelectedItem="{Binding Main.SelectedContainer}" MinHeight="90" MaxHeight="180">
+                <DataGrid ItemsSource="{Binding Main.Containers}" SelectedItem="{Binding Main.SelectedContainer}" MinHeight="110" MaxHeight="240">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Service" Binding="{Binding Service}" Width="120"/>
-                        <DataGridTextColumn Header="Container" Binding="{Binding Name}" Width="220"/>
-                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="90"/>
-                        <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="90"/>
+                        <DataGridTextColumn Header="Container" Binding="{Binding Name}" Width="200"/>
+                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="85"/>
+                        <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="85"/>
                         <DataGridTextColumn Header="Restarts" Binding="{Binding RestartCount}" Width="70"/>
-                        <DataGridCheckBoxColumn Header="OOMKilled" Binding="{Binding OomKilled}" Width="80"/>
-                        <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="55"/>
+                        <DataGridCheckBoxColumn Header="OOM" Binding="{Binding OomKilled}" Width="55"/>
+                        <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="50"/>
                         <DataGridTextColumn Header="Image Digest" Binding="{Binding ImageDigest}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
@@ -36,12 +35,12 @@
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-                <TextBlock Text="Streaming Logs (redacted, pause/stop, search/filter)" Style="{StaticResource H2Style}"/>
+                <TextBlock Text="Log Streams" Style="{StaticResource H2Style}"/>
                 <WrapPanel>
-                    <TextBlock Text="Service (blank=all):" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding Main.LogServiceName}" Width="130"/>
+                    <TextBlock Text="Service (blank = all):" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.LogServiceName}" Width="120"/>
                     <TextBlock Text="Tail:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding Main.LogTailLines}" Width="55"/>
+                    <TextBox Text="{Binding Main.LogTailLines}" Width="50"/>
                     <CheckBox Content="Follow" IsChecked="{Binding Main.FollowLogs}"/>
                     <Button Content="Stream App Logs" Command="{Binding Main.StreamLogsCommand}" Style="{StaticResource PrimaryButton}"/>
                     <Button Content="Nginx Error" Command="{Binding Main.StreamNginxErrorLogsCommand}"/>
@@ -49,11 +48,10 @@
                     <Button Content="Stop" Command="{Binding Main.StopLogStreamCommand}"/>
                 </WrapPanel>
                 <WrapPanel>
-                    <TextBlock Text="Filter live log:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox Text="{Binding Main.LogFilterText, UpdateSourceTrigger=PropertyChanged}" Width="360"/>
+                    <TextBlock Text="Filter:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Main.LogFilterText, UpdateSourceTrigger=PropertyChanged}" Width="320"/>
                     <Button Content="Clear Filter" Command="{Binding Main.ClearLogFilterCommand}"/>
                 </WrapPanel>
-                <TextBlock Text="Output appears in the live redacted console at the bottom of the window." Style="{StaticResource MutedText}"/>
             </StackPanel>
         </Border>
     </StackPanel>

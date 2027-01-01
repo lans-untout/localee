@@ -26,10 +26,17 @@
     <sys:String x:Key="BtnRollback">Restaurer</sys:String>
     <sys:String x:Key="BtnLock">Verrouiller</sys:String>
     <sys:String x:Key="BtnUnlock">Déverrouiller</sys:String>
+    <sys:String x:Key="BtnSetPassword">Définir le mot de passe</sys:String>
+    <sys:String x:Key="LblConfirmPassword">Confirmer le mot de passe</sys:String>
+    <sys:String x:Key="LblAuthSetupTitle">Protéger Localee</sys:String>
+    <sys:String x:Key="LblAuthSetupPrompt">Créez un mot de passe (6 caractères minimum). Il sera demandé à chaque démarrage et après 30 minutes d'inactivité.</sys:String>
     <sys:String x:Key="BtnCancel">Annuler</sys:String>
     <sys:String x:Key="BtnTerminal">Ouvrir Terminal</sys:String>
     <sys:String x:Key="BtnDiagnostics">Exporter Diagnostics (.zip)</sys:String>
-    <sys:String x:Key="LblLiveLog">Sortie en direct (caviardée)</sys:String>
-    <sys:String x:Key="LblLockedTitle">Coffre Localee verrouillé</sys:String>
-    <sys:String x:Key="LblLockedPrompt">Saisissez le mot de passe maître pour déverrouiller les secrets locaux.</sys:String>
+    <sys:String x:Key="LblLiveLog">Sortie en direct</sys:String>
+    <sys:String x:Key="BtnShowConsole">Afficher la console</sys:String>
+    <sys:String x:Key="BtnHideConsole">Masquer la console</sys:String>
+    <sys:String x:Key="BtnStopStreaming">Arrêter le flux</sys:String>
+    <sys:String x:Key="LblLockedTitle">Localee est verrouillé</sys:String>
+    <sys:String x:Key="LblLockedPrompt">Saisissez votre mot de passe pour continuer.</sys:String>
 </ResourceDictionary>

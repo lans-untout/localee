@@ -233,7 +233,7 @@ public sealed class AppSettings
     public int SchemaVersion { get; set; } = 1;
     public string Language { get; set; } = "en"; // en | fr
     public string Theme { get; set; } = "Dark";  // Dark | Light
-    public int IdleLockMinutes { get; set; } = 15;
+    public int IdleLockMinutes { get; set; } = 30;
     public bool EnableWindowsToasts { get; set; } = true;
     public int CertWarnDays { get; set; } = 21;
     public int CertCriticalDays { get; set; } = 7;

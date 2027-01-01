@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{DynamicResource NavBackups}" Style="{StaticResource H1Style}"/>
-        <TextBlock Text="Postgres dumps, Docker volume/bind archives, /etc/letsencrypt backups, rclone/S3 off-site sync, retention pruning, restore-to-scratch drill, server-side systemd timer audit/install, and read-only PostgreSQL operations." Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
 
         <Border Style="{StaticResource CardStyle}">
             <StackPanel>
@@ -59,7 +58,7 @@
             <StackPanel>
                 <TextBlock Text="PostgreSQL Operations (read-only)" Style="{StaticResource H2Style}"/>
                 <WrapPanel>
-                    <Button Content="Inspect DB (version, connections, locks, slow queries, migrations)" Command="{Binding Main.InspectDatabaseCommand}" Style="{StaticResource PrimaryButton}"/>
+                    <Button Content="Inspect Database" Command="{Binding Main.InspectDatabaseCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Version, connections, locks, slow queries, migrations"/>
                     <TextBlock Text="Target DB:" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,6,0"/>
                     <TextBox Text="{Binding Main.DatabaseTargetName}" Width="160"/>
                 </WrapPanel>

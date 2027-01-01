@@ -15,6 +15,7 @@ public sealed class LocaleePaths
     public string WorkspacePath => Path.Combine(RootDirectory, "workspace.json");
     public string VaultPath => Path.Combine(RootDirectory, "secrets.vault");
     public string SettingsPath => Path.Combine(RootDirectory, "settings.json");
+    public string AuthPath => Path.Combine(RootDirectory, "auth.json");
     public string RunsDirectory => Path.Combine(RootDirectory, "runs");
     public string AuditPath => Path.Combine(RunsDirectory, "audit.jsonl");
     public string BackupsDirectory => Path.Combine(RootDirectory, "backups");
