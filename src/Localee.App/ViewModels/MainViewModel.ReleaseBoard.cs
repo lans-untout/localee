@@ -236,7 +236,12 @@ public sealed partial class MainViewModel
             }
 
             var repos = await _runtime.GitHubRepositoryClient.ListRepositoriesAsync(owner, token, ct).ConfigureAwait(true);
+            var localRoot = ws.Apps
+                .Where(a => !string.IsNullOrWhiteSpace(a.LocalRepoPath))
+                .Select(a => Path.GetDirectoryName(a.LocalRepoPath))
+                .FirstOrDefault(dir => !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir));
             var added = new List<AppDefinition>();
+            var changed = false;
             foreach (var repo in repos)
             {
                 if (repo.Archived || repo.Fork || string.IsNullOrWhiteSpace(repo.FullName))
@@ -244,8 +249,23 @@ public sealed partial class MainViewModel
                     continue;
                 }
 
-                if (ws.Apps.Any(a => string.Equals(a.GitHubRepo, repo.FullName, StringComparison.OrdinalIgnoreCase)))
+                var candidatePath = !string.IsNullOrWhiteSpace(localRoot)
+                    ? Path.Combine(localRoot, repo.Name)
+                    : null;
+                if (candidatePath is not null && !Directory.Exists(candidatePath))
                 {
+                    candidatePath = null;
+                }
+
+                var existing = ws.Apps.FirstOrDefault(a => string.Equals(a.GitHubRepo, repo.FullName, StringComparison.OrdinalIgnoreCase));
+                if (existing is not null)
+                {
+                    if (string.IsNullOrWhiteSpace(existing.LocalRepoPath) && candidatePath is not null)
+                    {
+                        existing.LocalRepoPath = candidatePath;
+                        changed = true;
+                    }
+
                     continue;
                 }
 
@@ -253,13 +273,15 @@ public sealed partial class MainViewModel
                 {
                     Id = repo.Name,
                     Name = repo.Name,
-                    GitHubRepo = repo.FullName
+                    GitHubRepo = repo.FullName,
+                    LocalRepoPath = candidatePath
                 };
                 ws.Apps.Add(app);
                 added.Add(app);
+                changed = true;
             }
 
-            if (added.Count == 0)
+            if (!changed)
             {
                 return;
             }
@@ -268,6 +290,15 @@ public sealed partial class MainViewModel
             foreach (var app in added)
             {
                 Apps.Add(app);
+            }
+
+            foreach (var app in Apps)
+            {
+                var updated = ws.Apps.FirstOrDefault(a => string.Equals(a.Id, app.Id, StringComparison.OrdinalIgnoreCase));
+                if (updated is not null && string.IsNullOrWhiteSpace(app.LocalRepoPath) && !string.IsNullOrWhiteSpace(updated.LocalRepoPath))
+                {
+                    app.LocalRepoPath = updated.LocalRepoPath;
+                }
             }
 
             if (SelectedApp is null && Apps.Count > 0)

@@ -145,16 +145,16 @@ public sealed partial class MainViewModel
 
     private void LoadNewEnvRequiredVars(string appId)
     {
-        var keys = new List<string>();
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         string source = null;
         var app = Apps.FirstOrDefault(a => string.Equals(a.Id, appId, StringComparison.OrdinalIgnoreCase));
         if (app is not null)
         {
             foreach (var key in app.SchemaFields.Keys)
             {
-                if (!string.IsNullOrWhiteSpace(key) && !keys.Contains(key, StringComparer.Ordinal))
+                if (!string.IsNullOrWhiteSpace(key) && !values.ContainsKey(key))
                 {
-                    keys.Add(key);
+                    values[key] = app.SchemaFields[key]?.DefaultValue ?? string.Empty;
                 }
             }
 
@@ -174,10 +174,18 @@ public sealed partial class MainViewModel
                         var doc = DotEnvDocument.Parse(File.ReadAllText(path));
                         foreach (var entry in doc.Entries)
                         {
-                            if (!string.IsNullOrWhiteSpace(entry.Key) && !keys.Contains(entry.Key, StringComparer.Ordinal))
+                            if (string.IsNullOrWhiteSpace(entry.Key))
                             {
-                                keys.Add(entry.Key);
+                                continue;
                             }
+
+                            var raw = entry.Value ?? string.Empty;
+                            if (IsSensitiveKey(entry.Key) && IsPlaceholderSecret(raw))
+                            {
+                                raw = string.Empty;
+                            }
+
+                            values[entry.Key] = raw;
                         }
 
                         source = name;
@@ -191,14 +199,47 @@ public sealed partial class MainViewModel
             }
         }
 
-        NewEnvVarsText = string.Join(Environment.NewLine, keys.Select(k => k + "="));
-        NewEnvVarsStatus = keys.Count == 0
+        NewEnvVarsText = string.Join(Environment.NewLine, values.Select(kv => kv.Key + "=" + kv.Value));
+        NewEnvVarsStatus = values.Count == 0
             ? "No .env template found for this app. Enter KEY=VALUE lines manually (one per line)."
-            : $"Loaded {keys.Count} key(s) from {(source is null ? "app schema" : source)}. Enter values; sensitive keys are stored in the vault (blank = generated CSPRNG).";
+            : $"Loaded {values.Count} key(s) from {(source is null ? "app schema" : source)}. Enter values; sensitive keys are stored in the vault (blank = generated CSPRNG).";
         var repoSlug = app?.GitHubRepo?.Trim().Trim('/');
         NewEnvImagesText = !string.IsNullOrWhiteSpace(repoSlug) && repoSlug.Contains('/', StringComparison.Ordinal)
             ? $"app=ghcr.io/{repoSlug}"
             : string.Empty;
+
+        if (app is not null)
+        {
+            NewEnvId = app.Id + "@prod";
+            NewEnvDeployPath = "/mnt/untout/" + app.Id;
+            NewEnvComposeProject = PosixShell.SanitizeUnitToken(app.Id);
+            NewEnvComposeFile = "docker-compose.yml";
+            NewEnvEnvFile = ".env.prod";
+            NewEnvDomains = string.Empty;
+            NewEnvNginxUpstream = string.Empty;
+            NewEnvDatabase = string.Empty;
+            if (!Servers.Any(s => string.Equals(s.Id, NewEnvServerId, StringComparison.OrdinalIgnoreCase)))
+            {
+                NewEnvServerId = Servers.FirstOrDefault()?.Id ?? string.Empty;
+            }
+        }
+    }
+
+    private static bool IsPlaceholderSecret(string value)
+    {
+        var text = (value ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        return text.Equals("change-me", StringComparison.OrdinalIgnoreCase) ||
+               text.Equals("changeme", StringComparison.OrdinalIgnoreCase) ||
+               text.Equals("change_me", StringComparison.OrdinalIgnoreCase) ||
+               text.Equals("replace-me", StringComparison.OrdinalIgnoreCase) ||
+               text.Equals("example", StringComparison.OrdinalIgnoreCase) ||
+               text.StartsWith("your-", StringComparison.OrdinalIgnoreCase) ||
+               text.StartsWith("your_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, string> ParseImageRepositories(string text)
