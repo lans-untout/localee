@@ -653,7 +653,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             if (_lastBackupByEnv.TryGetValue(env.Id, out var backup))
             {
-                row.BackupState = $"{backup.Kind} {backup.CreatedAtUtc:yyyy-MM-dd HH:mm}";
+                row.BackupState = $"{backup.Kind} {LocalTime.Format(backup.CreatedAtUtc, "yyyy-MM-dd HH:mm")}";
             }
 
             DashboardRows.Add(row);

@@ -392,4 +392,49 @@ public sealed class GitHubReleaseNotesClient : IReleaseNotesClient
 
         return diff;
     }
+
+    public async Task<string> GetFileAtRefAsync(
+        string gitHubRepo,
+        string path,
+        string gitRef,
+        string gitHubToken,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(gitHubRepo) || string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(gitRef))
+        {
+            throw new InvalidOperationException("Repository, file path, and git ref are required.");
+        }
+
+        var normalizedRepo = gitHubRepo.Trim().Trim('/');
+        var normalizedPath = string.Join("/", path.Trim().Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
+        var url = $"https://api.github.com/repos/{normalizedRepo}/contents/{normalizedPath}?ref={Uri.EscapeDataString(gitRef.Trim())}";
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.UserAgent.ParseAdd("Localee/1.0");
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        if (!string.IsNullOrWhiteSpace(gitHubToken))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", gitHubToken);
+        }
+
+        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"GitHub contents API returned HTTP {(int)resp.StatusCode} for '{normalizedRepo}/{normalizedPath}' at '{gitRef}'.");
+        }
+
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("content", out var contentEl)
+            || !doc.RootElement.TryGetProperty("encoding", out var encodingEl)
+            || !string.Equals(encodingEl.GetString(), "base64", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"GitHub contents response for '{normalizedRepo}/{normalizedPath}' at '{gitRef}' did not contain base64 file content.");
+        }
+
+        var base64 = (contentEl.GetString() ?? string.Empty).Replace("\n", string.Empty, StringComparison.Ordinal).Replace("\r", string.Empty, StringComparison.Ordinal);
+        var bytes = Convert.FromBase64String(base64);
+        return Encoding.UTF8.GetString(bytes);
+    }
 }

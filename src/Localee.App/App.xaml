@@ -18,6 +18,7 @@
             <conv:StatusToBrushConverter x:Key="StatusToBrush"/>
             <conv:SeverityToBrushConverter x:Key="SeverityToBrush"/>
             <conv:NavEqualsConverter x:Key="NavEquals"/>
+            <conv:LocalTimeConverter x:Key="LocalTime"/>
 
             <DataTemplate DataType="{x:Type vm:StatusPage}">
                 <views:StatusView/>

@@ -135,6 +135,7 @@ public interface IRegistryClient
 public interface IReleaseNotesClient
 {
     Task<ReleaseNotesDiff> CompareAsync(string gitHubRepo, string baseRef, string headRef, string gitHubToken, CancellationToken ct = default);
+    Task<string> GetFileAtRefAsync(string gitHubRepo, string path, string gitRef, string gitHubToken, CancellationToken ct = default);
 }
 
 public interface IGitHubActionsClient
@@ -160,7 +161,7 @@ public interface IDockerComposeExecutor
 public interface IDeployExecutor
 {
     Task<PreflightReport> RunPreflightAsync(Workspace workspace, EnvironmentDefinition env, CancellationToken ct = default);
-    Task<PipelineResult> DeployAsync(Workspace workspace, EnvironmentDefinition env, string targetTag, ExecutionMode mode, bool skipBackup = false, IRunEventSink liveSink = null, CancellationToken ct = default);
+    Task<PipelineResult> DeployAsync(Workspace workspace, EnvironmentDefinition env, string targetTag, ExecutionMode mode, bool skipBackup = false, bool updateComposeFile = false, IRunEventSink liveSink = null, CancellationToken ct = default);
     Task<PipelineResult> RollbackAsync(Workspace workspace, EnvironmentDefinition env, string targetTag = null, string configSnapshotId = null, ExecutionMode mode = ExecutionMode.Execute, IRunEventSink liveSink = null, CancellationToken ct = default);
     Task<(CrossEnvDiffReport ConfigDiff, ReleaseNotesDiff ReleaseNotes, PipelineResult Result)> PromoteAsync(Workspace workspace, EnvironmentDefinition sourceEnv, EnvironmentDefinition targetEnv, ExecutionMode mode, IRunEventSink liveSink = null, CancellationToken ct = default);
 }

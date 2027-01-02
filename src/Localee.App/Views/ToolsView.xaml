@@ -21,7 +21,7 @@
                         <DataGridTextColumn Header="Remote Host" Binding="{Binding RemoteHost}" Width="180"/>
                         <DataGridTextColumn Header="Remote Port" Binding="{Binding RemotePort}" Width="90"/>
                         <DataGridTextColumn Header="Env" Binding="{Binding EnvironmentId}" Width="170"/>
-                        <DataGridTextColumn Header="Started (UTC)" Binding="{Binding StartedAtUtc}" Width="*"/>
+                        <DataGridTextColumn Header="Started" Binding="{Binding StartedAtUtc, Converter={StaticResource LocalTime}, ConverterParameter=yyyy-MM-dd HH:mm:ss}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </StackPanel>

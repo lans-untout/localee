@@ -195,6 +195,7 @@ public sealed class DeployExecutor : IDeployExecutor
         string targetTag,
         ExecutionMode mode,
         bool skipBackup = false,
+        bool updateComposeFile = false,
         IRunEventSink liveSink = null,
         CancellationToken ct = default)
     {
@@ -266,7 +267,7 @@ public sealed class DeployExecutor : IDeployExecutor
         var envFilePath = PosixShell.CombineUnixPath(env.DeployPath, env.EnvFile);
         var composeFilePath = PosixShell.CombineUnixPath(env.DeployPath, env.ComposeFile);
         steps.Add(new ActionStep("prepare-files", "Ensure remote compose & env files", true, TimeSpan.FromSeconds(30),
-            _ => new StepPlan("prepare-files", "Ensure remote compose & env files", true, $"Ensure {env.DeployPath} has {env.ComposeFile} and {env.EnvFile}", [$"mkdir -p {env.DeployPath}", $"write {envFilePath} if missing (0600)", $"write {composeFilePath} if missing (0644)"]),
+            _ => new StepPlan("prepare-files", "Ensure remote compose & env files", true, updateComposeFile ? $"Ensure {env.EnvFile} and update {env.ComposeFile} from GitHub ref '{targetTag}'" : $"Ensure {env.DeployPath} has {env.ComposeFile} and {env.EnvFile}", updateComposeFile ? [$"mkdir -p {env.DeployPath}", $"write {envFilePath} if missing (0600)", $"fetch {env.ComposeFile} at '{targetTag}' and upload to {composeFilePath} (0644, with backup)"] : [$"mkdir -p {env.DeployPath}", $"write {envFilePath} if missing (0600)", $"write {composeFilePath} if missing (0644)"]),
             async (ctx, token) =>
             {
                 var mkdir = await ctx.Ssh.RunAsync(new RemoteCommand
@@ -288,19 +289,74 @@ public sealed class DeployExecutor : IDeployExecutor
                     await ctx.EmitLineAsync("prepare-files", $"Created {envFilePath} from workspace env vars.", false, token).ConfigureAwait(false);
                 }
 
-                if (!await ctx.Ssh.FileExistsAsync(composeFilePath, token).ConfigureAwait(false))
+                var remoteComposeExists = await ctx.Ssh.FileExistsAsync(composeFilePath, token).ConfigureAwait(false);
+                if (!remoteComposeExists || updateComposeFile)
                 {
-                    var localCompose = FindLocalComposeFile(ctx.Workspace, app, env);
-                    if (localCompose is null)
+                    string composeContent = null;
+                    string composeSource = null;
+                    if (updateComposeFile)
                     {
-                        return StepResult.Fail("prepare-files", $"Remote compose file {composeFilePath} is missing and no local compose file was found for app '{app.Id}'.");
+                        var repo = app.GitHubRepo?.Trim().Trim('/');
+                        if (string.IsNullOrWhiteSpace(repo) || !repo.Contains('/', StringComparison.Ordinal))
+                        {
+                            return StepResult.Fail("prepare-files", $"Compose update was requested, but app '{app.Id}' has no GitHubRepo configured to fetch '{env.ComposeFile}' at '{targetTag}'.");
+                        }
+
+                        var ghTokenRef = await FindFirstAvailableSecretRefAsync(
+                            [
+                                "global/GITHUB_TOKEN",
+                                app.GitHubTokenSecretRef,
+                                env.GitHubTokenSecretRef,
+                                app.GhcrTokenSecretRef,
+                                env.GhcrTokenSecretRef,
+                                "global/GHCR_PAT"
+                            ],
+                            token).ConfigureAwait(false);
+                        var ghToken = await ResolveSecretRefAsync(ghTokenRef, token).ConfigureAwait(false);
+                        try
+                        {
+                            composeContent = await _releaseNotes.GetFileAtRefAsync(repo, env.ComposeFile, targetTag, ghToken, token).ConfigureAwait(false);
+                            composeSource = $"{repo}@{targetTag}:{env.ComposeFile}";
+                        }
+                        catch (Exception ex)
+                        {
+                            return StepResult.Fail("prepare-files", $"Could not fetch compose file '{env.ComposeFile}' at deployed version '{targetTag}' from '{repo}': {ctx.Redactor.Redact(ex.Message)}");
+                        }
+                    }
+                    else
+                    {
+                        var localCompose = FindLocalComposeFile(ctx.Workspace, app, env);
+                        if (localCompose is null)
+                        {
+                            return StepResult.Fail("prepare-files", $"Remote compose file {composeFilePath} is missing and no compose file could be resolved at '{targetTag}'. Enable 'Update compose file' or add a local compose file.");
+                        }
+
+                        composeContent = localCompose.Value.Content;
+                        composeSource = localCompose.Value.FileName;
                     }
 
-                    await ctx.Ssh.WriteFileAtomicAsync(composeFilePath, Encoding.UTF8.GetBytes(localCompose.Value.Content), 0x1A4, false, token).ConfigureAwait(false);
-                    await ctx.EmitLineAsync("prepare-files", $"Uploaded local compose file '{localCompose.Value.FileName}' to {composeFilePath}.", false, token).ConfigureAwait(false);
+                    var composeBytes = Encoding.UTF8.GetBytes(composeContent);
+                    if (remoteComposeExists)
+                    {
+                        var existingComposeBytes = await ctx.Ssh.ReadFileAsync(composeFilePath, token).ConfigureAwait(false);
+                        if (existingComposeBytes.AsSpan().SequenceEqual(composeBytes))
+                        {
+                            await ctx.EmitLineAsync("prepare-files", $"Remote compose file {composeFilePath} already matches {composeSource}.", false, token).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await ctx.Ssh.WriteFileAtomicAsync(composeFilePath, composeBytes, 0x1A4, true, token).ConfigureAwait(false);
+                            await ctx.EmitLineAsync("prepare-files", $"Updated remote compose file {composeFilePath} from {composeSource} (previous file backed up).", false, token).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        await ctx.Ssh.WriteFileAtomicAsync(composeFilePath, composeBytes, 0x1A4, false, token).ConfigureAwait(false);
+                        await ctx.EmitLineAsync("prepare-files", $"Uploaded compose file from {composeSource} to {composeFilePath}.", false, token).ConfigureAwait(false);
+                    }
                 }
 
-                return StepResult.Ok("prepare-files", "Remote compose and env files ready.");
+                return StepResult.Ok("prepare-files", updateComposeFile ? "Remote compose and env files ready (compose update enabled)." : "Remote compose and env files ready.");
             }));
 
         // 4. Docker compose pull

@@ -355,7 +355,7 @@ public sealed class FleetExecutor : IFleetExecutor
                 continue;
             }
 
-            var res = await _deployExecutor.DeployAsync(workspace, env, targetTag, mode, false, liveSink, ct).ConfigureAwait(false);
+            var res = await _deployExecutor.DeployAsync(workspace, env, targetTag, mode, false, false, liveSink, ct).ConfigureAwait(false);
             results.Add(res);
             if (!res.Succeeded)
             {

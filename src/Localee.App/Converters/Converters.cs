@@ -108,6 +108,27 @@ public sealed class StatusToBrushConverter : IValueConverter
     }
 }
 
+public sealed class LocalTimeConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var format = parameter as string ?? "yyyy-MM-dd HH:mm:ss";
+        var targetCulture = culture ?? CultureInfo.CurrentCulture;
+        return value switch
+        {
+            DateTimeOffset dto => dto.ToLocalTime().ToString(format, targetCulture),
+            DateTime dt => (dt.Kind == DateTimeKind.Utc ? dt.ToLocalTime() : dt).ToString(format, targetCulture),
+            null => string.Empty,
+            _ => value
+        };
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return Binding.DoNothing;
+    }
+}
+
 public sealed class NavEqualsConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

@@ -283,7 +283,7 @@ public sealed partial class MainViewModel
             ServerDatabases.Add(db);
         }
 
-        var stamp = collectedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
+        var stamp = Localee.App.Services.LocalTime.Format(collectedAtUtc, "yyyy-MM-dd HH:mm");
         var summary = $"{detail.Containers.Count} container(s) · {databases.Count} database/shared service(s) · {detail.Networks.Count} network(s)";
         ServerDetailStatus = fromCache
             ? $"Cached from {stamp} · {summary} · click Refresh via SSH to update."

@@ -440,7 +440,7 @@ public sealed class GitHubWorkflowRunInfo
     public DateTimeOffset? UpdatedAtUtc { get; set; }
     public string HtmlUrl { get; set; } = string.Empty;
     public string StateText => string.IsNullOrWhiteSpace(Conclusion) ? Status : $"{Status} ({Conclusion})";
-    public string UpdatedText => UpdatedAtUtc.HasValue ? UpdatedAtUtc.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : string.Empty;
+    public string UpdatedText => UpdatedAtUtc.HasValue ? UpdatedAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) : string.Empty;
 }
 
 public sealed class DatabaseLockInfo

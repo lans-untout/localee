@@ -1333,7 +1333,7 @@ public sealed partial class MainViewModel
             };
             await _runtime.Vault.SetSecretAsync(sel.Id, existingValue, meta, "expiry updated from UI", ct).ConfigureAwait(true);
             await RefreshSecretsAsync().ConfigureAwait(true);
-            return expires.HasValue ? $"Secret '{sel.Id}' expires {expires.Value:yyyy-MM-dd}." : $"Secret '{sel.Id}' expiry cleared.";
+            return expires.HasValue ? $"Secret '{sel.Id}' expires {Localee.App.Services.LocalTime.Format(expires.Value, "yyyy-MM-dd")}." : $"Secret '{sel.Id}' expiry cleared.";
         }).ConfigureAwait(true);
     }
 

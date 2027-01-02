@@ -250,7 +250,7 @@ public sealed partial class MainViewModel
             ? $"Certs: min {EnvCertificates.Min(c => c.DaysLeft)}d ({EnvCertificates.Count} domain(s))"
             : "Certs: not scanned";
         var backupText = _lastBackupByEnv.TryGetValue(env.Id, out var backup)
-            ? $"Last backup: {backup.Kind} {backup.CreatedAtUtc:yyyy-MM-dd HH:mm} UTC"
+            ? $"Last backup: {backup.Kind} {Localee.App.Services.LocalTime.Format(backup.CreatedAtUtc, "yyyy-MM-dd HH:mm")}"
             : "Backup: not listed yet";
         var containerText = Containers.Count > 0
             ? $"Containers: {Containers.Count} ({Containers.Count(c => string.Equals(c.State, "running", StringComparison.OrdinalIgnoreCase))} running, {Containers.Count(c => c.IsExit137 || string.Equals(c.Health, "unhealthy", StringComparison.OrdinalIgnoreCase))} attention)"

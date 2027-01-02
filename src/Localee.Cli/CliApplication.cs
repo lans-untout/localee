@@ -190,7 +190,7 @@ public static class CliApplication
         }
 
         var skipBackup = HasFlag(args, "--skip-backup");
-        var result = await rt.DeployExecutor.DeployAsync(ws, env, tag, mode, skipBackup, sink, ct).ConfigureAwait(false);
+        var result = await rt.DeployExecutor.DeployAsync(ws, env, tag, mode, skipBackup, updateComposeFile: false, liveSink: sink, ct: ct).ConfigureAwait(false);
         await stdout.WriteLineAsync(result.Run.Summary).ConfigureAwait(false);
         return result.Succeeded ? 0 : 1;
     }

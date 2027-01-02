@@ -412,7 +412,7 @@ public sealed partial class MainViewModel
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
-            var result = await _runtime.DeployExecutor.DeployAsync(ws, target, tag, mode, false, CreateLiveSink(), ct).ConfigureAwait(true);
+            var result = await _runtime.DeployExecutor.DeployAsync(ws, target, tag, mode, false, false, CreateLiveSink(), ct).ConfigureAwait(true);
             ApplyEnvironmentUpdate(target);
             return result.Run.Summary ?? (result.Succeeded ? "Deploy succeeded." : "Deploy failed.");
         }, confirm: !dryRun, confirmDetails: details).ConfigureAwait(true);

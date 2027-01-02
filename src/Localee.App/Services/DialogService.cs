@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace Localee.App.Services;
@@ -9,75 +8,63 @@ public static class DialogService
 {
     public static bool ConfirmDestructive(string title, string details)
     {
-        var res = System.Windows.MessageBox.Show(
-            details + "\n\nAre you sure you want to proceed?",
+        var dialog = CreateWindow();
+        if (dialog is null)
+        {
+            return false;
+        }
+
+        dialog.ConfigureConfirm(
             title,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        return res == MessageBoxResult.Yes;
+            details,
+            "Continue",
+            "Cancel",
+            destructive: true,
+            iconGlyph: "!",
+            badgeBrushKey: "WarningBrush",
+            defaultCancel: true,
+            subtitle: "Confirmation required",
+            detail: "Are you sure you want to proceed?");
+        return dialog.ShowDialog() == true;
     }
 
     public static bool ConfirmHostKeyPin(string host, string algorithm, string fingerprint)
     {
-        var msg = $"First connection to '{host}'.\n\nAlgorithm: {algorithm}\nFingerprint: {fingerprint}\n\nVerify this fingerprint out-of-band before pinning it in workspace.json. Trust and pin this host key?";
-        var res = System.Windows.MessageBox.Show(
-            msg,
+        var dialog = CreateWindow();
+        if (dialog is null)
+        {
+            return false;
+        }
+
+        dialog.ConfigureConfirm(
             "Pin SSH Host Key (TOFU)",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        return res == MessageBoxResult.Yes;
+            $"First connection to '{host}'. Verify this fingerprint out-of-band before pinning it in workspace.json. Trust and pin this host key?",
+            "Trust & pin",
+            "Cancel",
+            destructive: false,
+            iconGlyph: "?",
+            badgeBrushKey: "AccentBrush",
+            defaultCancel: true,
+            subtitle: host,
+            detail: $"Algorithm: {algorithm}\r\nFingerprint: {fingerprint}");
+        return dialog.ShowDialog() == true;
     }
 
     public static string PromptInput(string title, string prompt, string defaultValue = "", bool isPassword = false)
     {
-        var win = new Window
-        {
-            Title = title,
-            Width = 460,
-            Height = 200,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize,
-            Owner = System.Windows.Application.Current?.MainWindow
-        };
-
-        var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
-
-        TextBox textBox = null;
-        PasswordBox passwordBox = null;
-        if (isPassword)
-        {
-            passwordBox = new PasswordBox { Margin = new Thickness(0, 0, 0, 14), Height = 28 };
-            panel.Children.Add(passwordBox);
-        }
-        else
-        {
-            textBox = new TextBox { Text = defaultValue, Margin = new Thickness(0, 0, 0, 14), Height = 28 };
-            panel.Children.Add(textBox);
-        }
-
-        var btnPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
-        var okBtn = new System.Windows.Controls.Button { Content = "OK", Width = 80, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-        var cancelBtn = new System.Windows.Controls.Button { Content = "Cancel", Width = 80, IsCancel = true };
-        okBtn.Click += (_, _) => { win.DialogResult = true; win.Close(); };
-        btnPanel.Children.Add(okBtn);
-        btnPanel.Children.Add(cancelBtn);
-        panel.Children.Add(btnPanel);
-        win.Content = panel;
-
-        if (win.ShowDialog() != true)
+        var dialog = CreateWindow();
+        if (dialog is null)
         {
             return null;
         }
 
-        return isPassword ? passwordBox.Password : textBox.Text;
+        dialog.ConfigurePrompt(title, prompt, defaultValue, isPassword);
+        return dialog.ShowDialog() == true ? dialog.InputValue : null;
     }
 
     public static string PickSaveFile(string filter, string defaultFileName)
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog
+        var dlg = new SaveFileDialog
         {
             Filter = filter,
             FileName = defaultFileName
@@ -87,10 +74,32 @@ public static class DialogService
 
     public static string PickOpenFile(string filter)
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog
+        var dlg = new OpenFileDialog
         {
             Filter = filter
         };
         return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private static AppDialogWindow CreateWindow()
+    {
+        if (Application.Current is null)
+        {
+            return null;
+        }
+
+        var owner = Application.Current.MainWindow;
+        var dialog = new AppDialogWindow();
+        if (owner is not null && owner.IsVisible)
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        return dialog;
     }
 }

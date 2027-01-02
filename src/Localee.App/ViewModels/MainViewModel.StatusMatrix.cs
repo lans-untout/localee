@@ -123,7 +123,7 @@ public sealed partial class MainViewModel
 
             RefreshEnvScopedCollections();
             RebuildDashboardRows();
-            MatrixSummaryText = $"Updated {DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} UTC Â· {AppStatusRows.Count} app(s) Â· {ws.Environments.Count} environment(s) Â· {certs.Count} certificate(s) scanned Â· {criticalCerts} critical.";
+            MatrixSummaryText = $"Updated {Localee.App.Services.LocalTime.Format(DateTimeOffset.UtcNow, "HH:mm:ss")} Â· {AppStatusRows.Count} app(s) Â· {ws.Environments.Count} environment(s) Â· {certs.Count} certificate(s) scanned Â· {criticalCerts} critical.";
             return MatrixSummaryText;
         }).ConfigureAwait(true);
     }

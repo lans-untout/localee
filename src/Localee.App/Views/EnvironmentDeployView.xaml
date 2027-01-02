@@ -129,6 +129,15 @@
                                         Command="{Binding DataContext.Main.RefreshEnvLiveTagCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                         CommandParameter="{Binding}"/>
                                 <Button DockPanel.Dock="Right"
+                                        Content="&#x21BB;"
+                                        FontSize="13"
+                                        Padding="5,1"
+                                        Margin="4,0,0,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Restart app containers via SSH"
+                                        Command="{Binding DataContext.Main.RestartEnvAppCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"/>
+                                <Button DockPanel.Dock="Right"
                                         Content="&#xE8A7;"
                                         FontFamily="Segoe MDL2 Assets"
                                         FontSize="13"
@@ -238,8 +247,7 @@
                                                     <Border Visibility="{Binding IsDeployed, Converter={StaticResource BoolToVis}}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" CornerRadius="4" Padding="4,1">
                                                         <TextBlock Text="Deployed" Foreground="{DynamicResource SuccessBrush}" FontSize="9" FontWeight="SemiBold"/>
                                                     </Border>
-                                                    <Button Content="Deploy"
-                                                            Visibility="{Binding IsDeployed, Converter={StaticResource InverseBoolToVis}}"
+                                                    <Button Content="{Binding ActionText}"
                                                             Command="{Binding DataContext.Main.SelectDeployCellCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
                                                             CommandParameter="{Binding}"
                                                             ToolTip="{Binding Tooltip}"
@@ -278,7 +286,12 @@
                     <TextBlock Text="Confirm deployment" Style="{StaticResource H2Style}"/>
                 </DockPanel>
                 <TextBlock Text="{Binding Main.SheetFlowText}" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" FontSize="14"/>
-                <TextBlock Text="{Binding Main.SheetMetaText}" Style="{StaticResource MutedText}" Margin="0,2,0,8"/>
+                <TextBlock Text="{Binding Main.SheetRedeployNote}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0" Visibility="{Binding Main.SheetIsRedeploy, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="{Binding Main.SheetMetaText}" Style="{StaticResource MutedText}" Margin="0,2,0,6"/>
+                <CheckBox Content="Update compose file from the version being deployed (GitHub tag; overwrites remote compose, keeps a backup)"
+                          IsChecked="{Binding Main.SheetUpdateCompose}"
+                          ToolTip="When checked, deploy fetches the app compose file from the GitHub repo at the exact version tag being deployed and uploads it before pull/up. Uncheck to keep the existing remote compose file."
+                          Margin="0,0,0,8"/>
                 <WrapPanel>
                     <Button Content="Preflight" Command="{Binding Main.RunSheetPreflightCommand}"/>
                     <Button Content="Load release notes" Command="{Binding Main.LoadSheetReleaseNotesCommand}"/>

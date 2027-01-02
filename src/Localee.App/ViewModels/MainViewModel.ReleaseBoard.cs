@@ -111,6 +111,7 @@ public sealed class ReleaseMatrixCell
     public string Tag { get; set; } = string.Empty;
     public bool IsDeployed { get; set; }
     public string Tooltip { get; set; } = string.Empty;
+    public string ActionText => IsDeployed ? "Redeploy" : "Deploy";
 }
 
 public sealed class ReleaseVersionRow
@@ -442,6 +443,15 @@ public sealed partial class MainViewModel
     private string _sheetDeployButtonText = "Deploy";
 
     [ObservableProperty]
+    private bool _sheetIsRedeploy;
+
+    [ObservableProperty]
+    private string _sheetRedeployNote = string.Empty;
+
+    [ObservableProperty]
+    private bool _sheetUpdateCompose = true;
+
+    [ObservableProperty]
     private string _sheetPreflightSummary = string.Empty;
 
     [ObservableProperty]
@@ -528,7 +538,7 @@ public sealed partial class MainViewModel
                         : ShortDigest(firstDigest) + (digests.Count > 1 ? $" · {digests.Count} images" : string.Empty)),
                 DeployedAtText = current is null
                     ? (string.IsNullOrWhiteSpace(liveTag) ? "Never deployed" : "Detected from running containers")
-                    : "Deployed " + current.DeployedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC",
+                    : "Deployed " + LocalTime.Format(current.DeployedAtUtc, "yyyy-MM-dd HH:mm"),
                 PreviousTag = previousTag,
                 CanRollback = canRollback,
                 RollbackText = canRollback ? "Rollback to " + previousTag : string.Empty,
@@ -596,7 +606,7 @@ public sealed partial class MainViewModel
             var metaParts = new List<string>();
             if (entry.CreatedAtUtc.HasValue)
             {
-                metaParts.Add(entry.CreatedAtUtc.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                metaParts.Add(LocalTime.Format(entry.CreatedAtUtc.Value, "yyyy-MM-dd"));
             }
 
             if (entry.TotalRepos > 0)
@@ -629,7 +639,7 @@ public sealed partial class MainViewModel
                     Tag = entry.Tag,
                     IsDeployed = isDeployed,
                     Tooltip = isDeployed
-                        ? $"{entry.Tag} is already deployed on {env.Name}"
+                        ? $"{entry.Tag} is already deployed on {env.Name}. Click to re-deploy (confirmation required)."
                         : $"Deploy {entry.Tag} to {env.Name}"
                 });
             }
@@ -650,7 +660,7 @@ public sealed partial class MainViewModel
         else
         {
             var updated = _releaseVersionsLoadedAtUtc.HasValue
-                ? " · updated " + _releaseVersionsLoadedAtUtc.Value.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " UTC"
+                ? " · updated " + LocalTime.Format(_releaseVersionsLoadedAtUtc.Value, "HH:mm:ss")
                 : string.Empty;
             ReleaseBoardStatus = $"{envs.Count} environment(s) · {_availableReleaseTags.Count} available version(s){updated}";
         }
@@ -1323,7 +1333,7 @@ public sealed partial class MainViewModel
             }
 
             var criticalCerts = certs.Count(c => c.State is CertThresholdState.Critical or CertThresholdState.Expired or CertThresholdState.Error);
-            AppStatusSummaryText = $"Checked {DateTimeOffset.UtcNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} UTC · {appEnvs.Count} env(s) · {certs.Count} cert(s) · {criticalCerts} critical · {InfrastructureMachines.Count} machine(s)";
+            AppStatusSummaryText = $"Checked {LocalTime.Format(DateTimeOffset.UtcNow, "HH:mm:ss")} · {appEnvs.Count} env(s) · {certs.Count} cert(s) · {criticalCerts} critical · {InfrastructureMachines.Count} machine(s)";
             RebuildReleaseBoard();
             PersistReleaseBoardCache(targetAppId);
             if (criticalCerts > 0)
@@ -1404,12 +1414,22 @@ public sealed partial class MainViewModel
 
     private bool IsTagDeployedOnEnv(EnvironmentDefinition env, string tag)
     {
+        return string.Equals(ResolveDeployedTag(env), tag, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string ResolveDeployedTag(EnvironmentDefinition env)
+    {
         if (_liveTagByEnv.TryGetValue(env.Id, out var live) && !string.IsNullOrWhiteSpace(live))
         {
-            return string.Equals(live, tag, StringComparison.OrdinalIgnoreCase);
+            return live;
         }
 
-        return string.Equals(env.CurrentRelease?.Tag, tag, StringComparison.OrdinalIgnoreCase);
+        return env.CurrentRelease?.Tag;
+    }
+
+    private bool IsSameAsDeployed(EnvironmentDefinition env, string tag)
+    {
+        return string.Equals(ResolveDeployedTag(env)?.Trim(), tag?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ExtractImageTag(string image)
@@ -2084,7 +2104,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void SelectDeployCell(ReleaseMatrixCell cell)
     {
-        if (cell is null || cell.IsDeployed)
+        if (cell is null)
         {
             return;
         }
@@ -2107,13 +2127,20 @@ public sealed partial class MainViewModel
             digest = env.CurrentRelease?.Digests?.Values.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
         }
 
-        var currentTag = env.CurrentRelease?.Tag ?? "(none)";
+        var currentTag = ResolveDeployedTag(env) ?? "(none)";
+        var isRedeploy = IsSameAsDeployed(env, tag);
         SheetEnvId = env.Id;
         SheetEnvName = env.Name;
         SheetTargetTag = tag;
         SheetCurrentTag = currentTag;
-        SheetFlowText = $"{env.Name}: {currentTag} → {tag}";
-        SheetDeployButtonText = $"Deploy to {env.Name}";
+        SheetIsRedeploy = isRedeploy;
+        SheetRedeployNote = isRedeploy
+            ? $"Version '{tag}' is already deployed on {env.Name}. Deploying again will re-run the deployment and replace containers with the same image; confirmation is required."
+            : string.Empty;
+        SheetFlowText = isRedeploy
+            ? $"{env.Name}: {tag}  →  {tag} (re-deploy)"
+            : $"{env.Name}: {currentTag}  →  {tag}";
+        SheetDeployButtonText = isRedeploy ? $"Re-deploy to {env.Name}" : $"Deploy to {env.Name}";
 
         var metaParts = new List<string>();
         if (!string.IsNullOrWhiteSpace(digest))
@@ -2292,18 +2319,48 @@ public sealed partial class MainViewModel
         }
 
         var mode = dryRun ? ExecutionMode.DryRun : ExecutionMode.Execute;
-        var details = $"Deploy '{tag}' to {env.Name} on server '{env.ServerId}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
-        await RunOperationAsync(dryRun ? "Deploy dry-run" : "Deploy", async ct =>
+        var isRedeploy = IsSameAsDeployed(env, tag);
+        var details = isRedeploy
+            ? $"Re-deploy the same version '{tag}' to {env.Name} on server '{env.ServerId}'.\nMode: {mode}.\nThe same image tag is already deployed; containers will be replaced with the same image.\nContinue with re-deploy?"
+            : $"Deploy '{tag}' to {env.Name} on server '{env.ServerId}'.\nMode: {mode}.\nCurrent release: {env.CurrentRelease?.Tag ?? "(none)"}";
+        await RunOperationAsync(dryRun ? "Deploy dry-run" : (isRedeploy ? "Re-deploy same version" : "Deploy"), async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
-            var result = await _runtime.DeployExecutor.DeployAsync(ws, target, tag, mode, false, CreateLiveSink(), ct).ConfigureAwait(true);
+            var result = await _runtime.DeployExecutor.DeployAsync(ws, target, tag, mode, false, SheetUpdateCompose, CreateLiveSink(), ct).ConfigureAwait(true);
             ApplyEnvironmentUpdate(target);
             return result.Run.Summary ?? (result.Succeeded ? "Deploy succeeded." : "Deploy failed.");
-        }, confirm: false, confirmDetails: details).ConfigureAwait(true);
+        }, confirm: !dryRun && isRedeploy, confirmDetails: details).ConfigureAwait(true);
 
         IsDeploySheetVisible = false;
         RebuildReleaseBoard();
+    }
+
+    [RelayCommand]
+    private async Task RestartEnvAppAsync(ReleaseEnvSummary envCard)
+    {
+        if (envCard is null)
+        {
+            return;
+        }
+
+        var env = FindReleaseEnv(envCard.EnvId);
+        if (env is null)
+        {
+            return;
+        }
+
+        await RunOperationAsync($"Restart app ({env.Name})", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var target = ws.FindEnvironment(env.Id) ?? env;
+            var srv = ws.FindServer(target.ServerId) ?? throw new InvalidOperationException("Server not found.");
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+            var res = await _runtime.ComposeExecutor.RestartServiceAsync(session, target, null, ct).ConfigureAwait(true);
+            return res.Succeeded
+                ? $"Restarted app containers for {target.Name}."
+                : $"Restart failed: {_runtime.Redactor.Redact(res.StdErr)}";
+        }, confirm: true, confirmDetails: $"Restart the app containers for {env.Name} on server '{env.ServerId}'?").ConfigureAwait(true);
     }
 
     [RelayCommand]

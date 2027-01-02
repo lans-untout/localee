@@ -25,7 +25,7 @@
                         <DataGridTextColumn Header="File" Binding="{Binding Id}" Width="240"/>
                         <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="110"/>
                         <DataGridTextColumn Header="Size (bytes)" Binding="{Binding SizeBytes}" Width="110"/>
-                        <DataGridTextColumn Header="Created (UTC)" Binding="{Binding CreatedAtUtc}" Width="170"/>
+                        <DataGridTextColumn Header="Created" Binding="{Binding CreatedAtUtc, Converter={StaticResource LocalTime}, ConverterParameter=yyyy-MM-dd HH:mm}" Width="170"/>
                         <DataGridTextColumn Header="Remote Path" Binding="{Binding RemotePath}" Width="*"/>
                     </DataGrid.Columns>
                 </DataGrid>
@@ -44,7 +44,7 @@
                         <DataGridTextColumn Header="Unit" Binding="{Binding UnitName}" Width="260"/>
                         <DataGridCheckBoxColumn Header="Installed" Binding="{Binding Installed}" Width="80"/>
                         <DataGridCheckBoxColumn Header="Active" Binding="{Binding Active}" Width="70"/>
-                        <DataGridTextColumn Header="Last Run (UTC)" Binding="{Binding LastRunUtc}" Width="170"/>
+                        <DataGridTextColumn Header="Last Run" Binding="{Binding LastRunUtc, Converter={StaticResource LocalTime}, ConverterParameter=yyyy-MM-dd HH:mm}" Width="170"/>
                         <DataGridTextColumn Header="Status" Binding="{Binding LastStatus}" Width="100"/>
                         <DataGridCheckBoxColumn Header="Stale" Binding="{Binding IsStale}" Width="65"/>
                         <DataGridCheckBoxColumn Header="Drift" Binding="{Binding HasUnitDrift}" Width="65"/>
