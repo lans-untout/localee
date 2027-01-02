@@ -49,7 +49,7 @@
         </ScrollViewer>
 
         <!-- Collapsible console -->
-        <Border Grid.Row="2" Background="{DynamicResource ConsoleBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{DynamicResource ConsoleBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" MaxHeight="210">
             <DockPanel>
                 <Border DockPanel.Dock="Top" Background="{DynamicResource BgSidebar}" Padding="6,3">
                     <DockPanel>
@@ -65,9 +65,14 @@
                          Foreground="{DynamicResource TextPrimary}"
                          BorderThickness="0"
                          Height="160"
+                         MaxHeight="160"
                          Visibility="Collapsed"
                          FontFamily="Consolas"
                          FontSize="11.5"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
             </DockPanel>
         </Border>

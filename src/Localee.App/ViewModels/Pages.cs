@@ -51,3 +51,8 @@ public sealed class SettingsPage : PageViewModelBase
 {
     public SettingsPage(MainViewModel main) : base(main, "settings") { }
 }
+
+public sealed class ServerDetailPage : PageViewModelBase
+{
+    public ServerDetailPage(MainViewModel main) : base(main, "server") { }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -278,7 +279,48 @@ public sealed class DeployExecutor : IDeployExecutor
                 }));
         }
 
-        // 3. Docker compose pull
+        // 3. Ensure remote compose & env files exist (create from workspace/local repo when missing)
+        var envFilePath = PosixShell.CombineUnixPath(env.DeployPath, env.EnvFile);
+        var composeFilePath = PosixShell.CombineUnixPath(env.DeployPath, env.ComposeFile);
+        steps.Add(new ActionStep("prepare-files", "Ensure remote compose & env files", true, TimeSpan.FromSeconds(30),
+            _ => new StepPlan("prepare-files", "Ensure remote compose & env files", true, $"Ensure {env.DeployPath} has {env.ComposeFile} and {env.EnvFile}", [$"mkdir -p {env.DeployPath}", $"write {envFilePath} if missing (0600)", $"write {composeFilePath} if missing (0644)"]),
+            async (ctx, token) =>
+            {
+                var mkdir = await ctx.Ssh.RunAsync(new RemoteCommand
+                {
+                    Executable = "mkdir",
+                    Arguments = ["-p", env.DeployPath],
+                    RequirePrivilege = true,
+                    Timeout = TimeSpan.FromSeconds(15)
+                }, ctx.CreateStepProgress("prepare-files"), token).ConfigureAwait(false);
+                if (!mkdir.Succeeded)
+                {
+                    return StepResult.Fail("prepare-files", $"Could not create {env.DeployPath}: {mkdir.StdErr}");
+                }
+
+                if (!await ctx.Ssh.FileExistsAsync(envFilePath, token).ConfigureAwait(false))
+                {
+                    var envContent = await RenderEnvFileAsync(env, token).ConfigureAwait(false);
+                    await ctx.Ssh.WriteFileAtomicAsync(envFilePath, Encoding.UTF8.GetBytes(envContent), 0x180, false, token).ConfigureAwait(false);
+                    await ctx.EmitLineAsync("prepare-files", $"Created {envFilePath} from workspace env vars.", false, token).ConfigureAwait(false);
+                }
+
+                if (!await ctx.Ssh.FileExistsAsync(composeFilePath, token).ConfigureAwait(false))
+                {
+                    var localCompose = FindLocalComposeFile(ctx.Workspace, app, env);
+                    if (localCompose is null)
+                    {
+                        return StepResult.Fail("prepare-files", $"Remote compose file {composeFilePath} is missing and no local compose file was found for app '{app.Id}'.");
+                    }
+
+                    await ctx.Ssh.WriteFileAtomicAsync(composeFilePath, Encoding.UTF8.GetBytes(localCompose.Value.Content), 0x1A4, false, token).ConfigureAwait(false);
+                    await ctx.EmitLineAsync("prepare-files", $"Uploaded local compose file '{localCompose.Value.FileName}' to {composeFilePath}.", false, token).ConfigureAwait(false);
+                }
+
+                return StepResult.Ok("prepare-files", "Remote compose and env files ready.");
+            }));
+
+        // 4. Docker compose pull
         var composePullArgs = DockerComposeExecutor.BuildComposeBaseArgs(env);
         composePullArgs.Add("pull");
         steps.Add(new ActionStep("pull", $"Pull images ({targetTag})", true, TimeSpan.FromMinutes(10),
@@ -564,6 +606,81 @@ public sealed class DeployExecutor : IDeployExecutor
 
         var result = await DeployAsync(workspace, targetEnv, targetTag, mode, skipBackup: false, liveSink: liveSink, ct: ct).ConfigureAwait(false);
         return (diff, notes, result);
+    }
+
+    private async Task<string> RenderEnvFileAsync(EnvironmentDefinition env, CancellationToken ct)
+    {
+        var doc = new DotEnvDocument();
+        foreach (var pair in env.Settings.EnvVars)
+        {
+            var value = pair.Value ?? string.Empty;
+            foreach (var id in SecretReferences.ExtractAllIds(value))
+            {
+                var secret = await _vault.GetSecretAsync(id, false, ct).ConfigureAwait(false);
+                if (secret is not null)
+                {
+                    _redactor.RegisterSecret(id, secret);
+                    value = value.Replace(SecretReferences.Format(id), secret, StringComparison.Ordinal);
+                }
+            }
+
+            doc.Set(pair.Key, value);
+        }
+
+        return doc.Render();
+    }
+
+    private static (string FileName, string Content)? FindLocalComposeFile(Workspace workspace, AppDefinition app, EnvironmentDefinition env)
+    {
+        var roots = new List<string>();
+        if (!string.IsNullOrWhiteSpace(app.LocalRepoPath) && Directory.Exists(app.LocalRepoPath))
+        {
+            roots.Add(app.LocalRepoPath);
+        }
+        else
+        {
+            var localRoot = workspace.Apps
+                .Where(a => !string.IsNullOrWhiteSpace(a.LocalRepoPath))
+                .Select(a => Path.GetDirectoryName(a.LocalRepoPath))
+                .FirstOrDefault(dir => !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir));
+            if (!string.IsNullOrWhiteSpace(localRoot))
+            {
+                var repoNames = new[] { app.Id, app.GitHubRepo?.Trim().Trim('/').Split('/').LastOrDefault() };
+                foreach (var name in repoNames.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    var candidate = Path.Combine(localRoot, name);
+                    if (Directory.Exists(candidate))
+                    {
+                        roots.Add(candidate);
+                        break;
+                    }
+                }
+            }
+        }
+
+        var names = new[]
+        {
+            env.ComposeFile,
+            "docker-compose.yml",
+            "docker-compose.yaml",
+            "docker-compose.example.yml",
+            "docker-compose.example.yaml",
+            "compose.yml",
+            "compose.yaml"
+        };
+        foreach (var root in roots)
+        {
+            foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var path = Path.Combine(root, name);
+                if (File.Exists(path))
+                {
+                    return (name, File.ReadAllText(path));
+                }
+            }
+        }
+
+        return null;
     }
 
     private async Task<string> ResolveSecretRefAsync(string secretRef, CancellationToken ct)

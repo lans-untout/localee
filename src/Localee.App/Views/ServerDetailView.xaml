@@ -1,0 +1,135 @@
+<UserControl x:Class="Localee.App.Views.ServerDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right"
+                    Command="{Binding Main.RefreshServerDetailCommand}"
+                    Style="{StaticResource PrimaryButton}"
+                    ToolTip="Collect server and Docker info over SSH"
+                    Margin="10,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="Refresh via SSH" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <TextBlock Text="{Binding Main.ServerDetailStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+        </DockPanel>
+
+        <ItemsControl ItemsSource="{Binding Main.ServerInfoCards}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="3"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,10,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Value}" Foreground="{DynamicResource TextPrimary}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,2"/>
+                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="Databases &amp; shared services" Style="{StaticResource H2Style}" Margin="0,8,0,6"/>
+        <ItemsControl ItemsSource="{Binding Main.ServerDatabases}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,10,10" Width="320">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="9" Padding="6,1" Background="{DynamicResource BgElevated}">
+                                    <TextBlock Text="{Binding StateText}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontSize="10" FontWeight="SemiBold"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="{Binding Engine}" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{Binding Image}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap">
+                                <Run Text="Network: "/>
+                                <Run Text="{Binding NetworksText, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap">
+                                <Run Text="Ports: "/>
+                                <Run Text="{Binding PortsText, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap">
+                                <Run Text="Volumes: "/>
+                                <Run Text="{Binding MountsText, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Foreground="{DynamicResource TextPrimary}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap">
+                                <Run Text="Serves: " Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                <Run Text="{Binding UsedByText, Mode=OneWay}"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="Application stacks" Style="{StaticResource H2Style}" Margin="0,8,0,6"/>
+        <ItemsControl ItemsSource="{Binding Main.ServerStacks}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource BgCard}" BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,10,10" Width="520">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="9" Padding="6,1" Background="{DynamicResource BgElevated}">
+                                    <TextBlock Text="{Binding Subtitle}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontSize="10" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource TextPrimary}"/>
+                            </DockPanel>
+                            <TextBlock Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap">
+                                <Run Text="Networks: "/>
+                                <Run Text="{Binding NetworksText, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Foreground="{DynamicResource TextPrimary}" FontSize="11" Margin="0,2,0,4" TextWrapping="Wrap">
+                                <Run Text="Shared services / DBs: " Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                <Run Text="{Binding DatabasesText, Mode=OneWay}"/>
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding Containers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="2,6">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Right" BorderBrush="{Binding Severity, Converter={StaticResource StatusToBrush}}" BorderThickness="1" CornerRadius="8" Padding="5,1" Background="{DynamicResource BgElevated}">
+                                                        <TextBlock Text="{Binding StateText}" Foreground="{Binding Severity, Converter={StaticResource StatusToBrush}}" FontSize="10" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Service}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextMuted}" FontSize="10" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Image}" Foreground="{DynamicResource TextMuted}" FontSize="10" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding NetworksText}" Foreground="{DynamicResource TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding PortsText}" Foreground="{DynamicResource TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding DetailsText}" Foreground="{DynamicResource TextMuted}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

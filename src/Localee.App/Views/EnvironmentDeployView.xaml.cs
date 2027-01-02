@@ -109,11 +109,27 @@ public partial class EnvironmentDeployView : UserControl
 
         if (sender is FrameworkElement { DataContext: InfrastructureMachine machine })
         {
-            Main?.RefreshMachineCommand.Execute(machine);
+            if (e.ClickCount >= 2)
+            {
+                var originX = 1.0;
+                var originY = 0.0;
+                if (sender is FrameworkElement card && Window.GetWindow(this)?.Content is FrameworkElement root && root.ActualWidth > 0 && root.ActualHeight > 0)
+                {
+                    var point = card.TranslatePoint(new Point(card.ActualWidth / 2, card.ActualHeight / 2), root);
+                    originX = Math.Clamp(point.X / root.ActualWidth, 0.0, 1.0);
+                    originY = Math.Clamp(point.Y / root.ActualHeight, 0.0, 1.0);
+                }
+
+                Main?.OpenMachineDetailsAt(machine, originX, originY);
+            }
+            else
+            {
+                Main?.RefreshMachineCommand.Execute(machine);
+            }
         }
     }
 
-    private void OnMachineSettingsClick(object sender, RoutedEventArgs e)
+    private async void OnMachineSettingsClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: InfrastructureMachine machine })
         {
@@ -127,7 +143,8 @@ public partial class EnvironmentDeployView : UserControl
         }
 
         _machineSettingsClosing = false;
-        main.OpenMachineSettingsCommand.Execute(machine);
+        await main.OpenMachineSettingsCommand.ExecuteAsync(machine).ConfigureAwait(true);
+        MachinePassphraseBox.Password = main.MachineSettingsPassphrase ?? string.Empty;
         var duration = new Duration(TimeSpan.FromMilliseconds(220));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         MachineSettingsOverlayScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.06, 1, duration) { EasingFunction = ease });
@@ -142,7 +159,9 @@ public partial class EnvironmentDeployView : UserControl
             return;
         }
 
+        main.MachineSettingsPassphrase = MachinePassphraseBox.Password;
         await main.SaveMachineSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
+        MachinePassphraseBox.Password = string.Empty;
         CloseMachineSettingsAnimated();
     }
 
@@ -182,6 +201,7 @@ public partial class EnvironmentDeployView : UserControl
         var animationX = new DoubleAnimation(startX, 0.06, duration) { EasingFunction = ease };
         animationX.Completed += (_, _) =>
         {
+            MachinePassphraseBox.Password = string.Empty;
             main.CloseMachineSettingsCommand.Execute(null);
             _machineSettingsClosing = false;
         };

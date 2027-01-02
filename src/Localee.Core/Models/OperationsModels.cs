@@ -320,6 +320,43 @@ public sealed class BaselineCheckItem
     public string Details { get; set; } = string.Empty;
 }
 
+public sealed class ServerContainerInfo
+{
+    public string Name { get; set; } = string.Empty;
+    public string Image { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    public string Health { get; set; } = string.Empty;
+    public string ComposeProject { get; set; } = string.Empty;
+    public string ComposeService { get; set; } = string.Empty;
+    public string NetworksCsv { get; set; } = string.Empty;
+    public int RestartCount { get; set; }
+    public int ExitCode { get; set; }
+    public bool OomKilled { get; set; }
+    public string StartedAt { get; set; } = string.Empty;
+    public string Ports { get; set; } = string.Empty;
+    public string Mounts { get; set; } = string.Empty;
+}
+
+public sealed class ServerDetail
+{
+    public string ServerId { get; set; } = string.Empty;
+    public string Hostname { get; set; } = string.Empty;
+    public string Os { get; set; } = string.Empty;
+    public string Kernel { get; set; } = string.Empty;
+    public string Uptime { get; set; } = string.Empty;
+    public double Load1m { get; set; }
+    public int Cores { get; set; }
+    public long MemoryTotalMb { get; set; }
+    public long MemoryUsedMb { get; set; }
+    public long DiskRootTotalGb { get; set; }
+    public long DiskRootUsedGb { get; set; }
+    public long DiskVolumeTotalGb { get; set; }
+    public long DiskVolumeUsedGb { get; set; }
+    public string DockerVersion { get; set; } = string.Empty;
+    public List<string> Networks { get; set; } = [];
+    public List<ServerContainerInfo> Containers { get; set; } = [];
+}
+
 public sealed class HetznerServerInfo
 {
     public string ServerId { get; set; } = string.Empty;

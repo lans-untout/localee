@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Localee.App.Services;
 using Localee.Core.Diff;
 using Localee.Core.Models;
 using Localee.Core.Pipeline;
@@ -87,11 +88,18 @@ public sealed class ReleaseAppCache
     public DateTimeOffset SavedAtUtc { get; set; }
 }
 
+public sealed class ServerDetailCacheEntry
+{
+    public ServerDetail Detail { get; set; } = new();
+    public DateTimeOffset CollectedAtUtc { get; set; }
+}
+
 public sealed class ReleaseBoardCacheFile
 {
     public Dictionary<string, ReleaseAppCache> Apps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<InfrastructureMachine> Infrastructure { get; set; } = [];
     public DateTimeOffset? InfrastructureCheckedAtUtc { get; set; }
+    public Dictionary<string, ServerDetailCacheEntry> ServerDetails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ReleaseMatrixCell
@@ -172,6 +180,30 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private string _machineSettingsHetznerId = string.Empty;
+
+    [ObservableProperty]
+    private string _machineSettingsPort = "22";
+
+    [ObservableProperty]
+    private string _machineSettingsUsername = "root";
+
+    [ObservableProperty]
+    private string _machineSettingsKeyPath = string.Empty;
+
+    [ObservableProperty]
+    private string _machineSettingsPassphrase = string.Empty;
+
+    [ObservableProperty]
+    private string _machineSettingsJumpHostId = string.Empty;
+
+    [ObservableProperty]
+    private string _machineSettingsHostKeyFingerprint = string.Empty;
+
+    [ObservableProperty]
+    private bool _machineSettingsPrivilegeSudo;
+
+    [ObservableProperty]
+    private bool _machineSettingsUseSshAgent;
 
     private string ReleaseBoardCachePath => Path.Combine(_runtime.Paths.RootDirectory, "release-board-cache.json");
 
@@ -324,6 +356,12 @@ public sealed partial class MainViewModel
 
     [ObservableProperty]
     private bool _isOverlayOpen;
+
+    [ObservableProperty]
+    private double _overlayOriginX = 1.0;
+
+    [ObservableProperty]
+    private double _overlayOriginY = 0.0;
 
     [ObservableProperty]
     private bool _isNotificationsOpen;
@@ -783,6 +821,7 @@ public sealed partial class MainViewModel
             _releaseCache.Apps = new Dictionary<string, ReleaseAppCache>(loaded.Apps ?? [], StringComparer.OrdinalIgnoreCase);
             _releaseCache.Infrastructure = loaded.Infrastructure ?? [];
             _releaseCache.InfrastructureCheckedAtUtc = loaded.InfrastructureCheckedAtUtc;
+            _releaseCache.ServerDetails = new Dictionary<string, ServerDetailCacheEntry>(loaded.ServerDetails ?? [], StringComparer.OrdinalIgnoreCase);
             _infrastructureCheckedAtUtc = loaded.InfrastructureCheckedAtUtc;
             if (_releaseCache.Infrastructure.Count > 0 && InfrastructureMachines.Count == 0)
             {
@@ -975,7 +1014,28 @@ public sealed partial class MainViewModel
             "settings" => "Settings",
             _ => key
         };
+        if (string.Equals(key, "operations", StringComparison.OrdinalIgnoreCase))
+        {
+            PrepareNewEnvironmentForm();
+        }
+
         ShowOverlay(page, title);
+    }
+
+    private void PrepareNewEnvironmentForm()
+    {
+        if (string.IsNullOrWhiteSpace(NewEnvAppId) && SelectedApp is not null)
+        {
+            NewEnvAppId = SelectedApp.Id;
+        }
+        else if (string.IsNullOrWhiteSpace(NewEnvId) && string.IsNullOrWhiteSpace(NewEnvDeployPath))
+        {
+            var appId = string.IsNullOrWhiteSpace(NewEnvAppId) ? SelectedApp?.Id : NewEnvAppId;
+            if (!string.IsNullOrWhiteSpace(appId))
+            {
+                LoadNewEnvRequiredVars(appId);
+            }
+        }
     }
 
     [RelayCommand]
@@ -984,13 +1044,15 @@ public sealed partial class MainViewModel
         IsOverlayOpen = false;
     }
 
-    private void ShowOverlay(PageViewModelBase page, string title)
+    private void ShowOverlay(PageViewModelBase page, string title, double originX = 1.0, double originY = 0.0)
     {
         if (page is null)
         {
             return;
         }
 
+        OverlayOriginX = originX;
+        OverlayOriginY = originY;
         CurrentOverlayPage = page;
         OverlayTitle = title;
         IsOverlayOpen = true;
@@ -1012,6 +1074,11 @@ public sealed partial class MainViewModel
         if (!_pages.TryGetValue(key, out var page))
         {
             return;
+        }
+
+        if (string.Equals(key, "operations", StringComparison.OrdinalIgnoreCase))
+        {
+            PrepareNewEnvironmentForm();
         }
 
         ShowOverlay(page, $"{toolTitle} — {envCard.Name}");
@@ -1686,7 +1753,7 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void OpenMachineSettings(InfrastructureMachine machine)
+    private async Task OpenMachineSettingsAsync(InfrastructureMachine machine)
     {
         if (machine is null)
         {
@@ -1698,7 +1765,71 @@ public sealed partial class MainViewModel
         MachineSettingsAlias = machine.Alias;
         MachineSettingsHost = machine.Host;
         MachineSettingsHetznerId = machine.HetznerServerId;
+        var srv = Servers.FirstOrDefault(s => string.Equals(s.Id, machine.ServerId, StringComparison.OrdinalIgnoreCase));
+        MachineSettingsPort = (srv?.Port ?? 22).ToString(CultureInfo.InvariantCulture);
+        MachineSettingsUsername = string.IsNullOrWhiteSpace(srv?.Username) ? "root" : srv.Username;
+        MachineSettingsKeyPath = srv?.KeyPath ?? string.Empty;
+        MachineSettingsJumpHostId = srv?.JumpHostId ?? string.Empty;
+        MachineSettingsHostKeyFingerprint = srv?.HostKeyFingerprintSha256 ?? string.Empty;
+        MachineSettingsPrivilegeSudo = srv?.PrivilegeMode == PrivilegeMode.Sudo;
+        MachineSettingsUseSshAgent = srv?.UseSshAgent ?? false;
+        try
+        {
+            MachineSettingsPassphrase = await ResolveSecretRefAsync(srv?.PassphraseSecretRef, CancellationToken.None).ConfigureAwait(true) ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Read SSH passphrase note: " + _runtime.Redactor.Redact(ex.Message));
+            MachineSettingsPassphrase = string.Empty;
+        }
+
         IsMachineSettingsOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task TestMachineSshAsync()
+    {
+        var serverId = MachineSettingsServerId;
+        if (string.IsNullOrWhiteSpace(serverId))
+        {
+            return;
+        }
+
+        await RunOperationAsync("Test SSH & pin host key", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var target = ws.FindServer(serverId);
+            if (target is null)
+            {
+                return "Server not found in workspace.";
+            }
+
+            await _runtime.SshExecutor.InvalidatePoolAsync(target.Id).ConfigureAwait(true);
+            var (ok, message, observedFingerprint, algorithm) = await _runtime.SshExecutor.TestConnectionAsync(ws, target, ct).ConfigureAwait(true);
+            if (!ok && !string.IsNullOrWhiteSpace(observedFingerprint) && string.IsNullOrWhiteSpace(target.HostKeyFingerprintSha256))
+            {
+                if (!DialogService.ConfirmHostKeyPin(target.Host, algorithm ?? "ssh", observedFingerprint))
+                {
+                    return "Host key was not pinned by operator.";
+                }
+
+                target.HostKeyFingerprintSha256 = observedFingerprint;
+                target.HostKeyAlgorithm = algorithm;
+                await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
+                MachineSettingsHostKeyFingerprint = observedFingerprint;
+                var inMemory = Servers.FirstOrDefault(s => string.Equals(s.Id, target.Id, StringComparison.OrdinalIgnoreCase));
+                if (inMemory is not null)
+                {
+                    inMemory.HostKeyFingerprintSha256 = observedFingerprint;
+                    inMemory.HostKeyAlgorithm = algorithm;
+                }
+
+                var verify = await _runtime.SshExecutor.TestConnectionAsync(ws, target, ct).ConfigureAwait(true);
+                return verify.Ok ? $"Host key pinned and SSH verified: {verify.Message}" : $"Pinned host key but verification failed: {verify.Message}";
+            }
+
+            return ok ? $"SSH OK: {message}" : $"SSH failed: {message}";
+        }).ConfigureAwait(false);
     }
 
     [RelayCommand]
@@ -1724,6 +1855,43 @@ public sealed partial class MainViewModel
             srv.Alias = MachineSettingsAlias?.Trim() ?? string.Empty;
             srv.Host = MachineSettingsHost?.Trim() ?? string.Empty;
             srv.HetznerServerId = string.IsNullOrWhiteSpace(MachineSettingsHetznerId) ? null : MachineSettingsHetznerId.Trim();
+            srv.Port = int.TryParse(MachineSettingsPort?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) && port > 0 ? port : 22;
+            srv.Username = string.IsNullOrWhiteSpace(MachineSettingsUsername) ? "root" : MachineSettingsUsername.Trim();
+            srv.KeyPath = string.IsNullOrWhiteSpace(MachineSettingsKeyPath) ? null : MachineSettingsKeyPath.Trim();
+            var passphrase = (MachineSettingsPassphrase ?? string.Empty).Trim();
+            if (passphrase.Length > 0)
+            {
+                if (!IsVaultUnlocked)
+                {
+                    StatusMessage = "Vault is locked; unlock it to store the SSH passphrase.";
+                    return;
+                }
+
+                var segment = new string(srv.Id.Select(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-' ? c : '-').ToArray());
+                var secretId = string.IsNullOrWhiteSpace(segment) ? "server/ssh-passphrase" : $"server/{segment}/SSH_PASSPHRASE";
+                await _runtime.Vault.SetSecretAsync(
+                    secretId,
+                    passphrase,
+                    new SecretMetadata
+                    {
+                        Id = secretId,
+                        Scope = $"server:{srv.Id}",
+                        Description = $"SSH key passphrase for {srv.Id}"
+                    },
+                    "saved from machine settings",
+                    ct).ConfigureAwait(true);
+                await _runtime.Vault.PopulateRedactorAsync(_runtime.Redactor, ct).ConfigureAwait(true);
+                srv.PassphraseSecretRef = SecretReferences.Format(secretId);
+            }
+            else if (!string.IsNullOrWhiteSpace(srv.PassphraseSecretRef))
+            {
+                srv.PassphraseSecretRef = null;
+            }
+
+            srv.JumpHostId = string.IsNullOrWhiteSpace(MachineSettingsJumpHostId) ? null : MachineSettingsJumpHostId.Trim();
+            srv.HostKeyFingerprintSha256 = string.IsNullOrWhiteSpace(MachineSettingsHostKeyFingerprint) ? null : MachineSettingsHostKeyFingerprint.Trim();
+            srv.PrivilegeMode = MachineSettingsPrivilegeSudo ? PrivilegeMode.Sudo : PrivilegeMode.Root;
+            srv.UseSshAgent = MachineSettingsUseSshAgent;
             await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
 
             var inMemory = Servers.FirstOrDefault(s => string.Equals(s.Id, srv.Id, StringComparison.OrdinalIgnoreCase));
@@ -1732,6 +1900,14 @@ public sealed partial class MainViewModel
                 inMemory.Alias = srv.Alias;
                 inMemory.Host = srv.Host;
                 inMemory.HetznerServerId = srv.HetznerServerId;
+                inMemory.Port = srv.Port;
+                inMemory.Username = srv.Username;
+                inMemory.KeyPath = srv.KeyPath;
+                inMemory.PassphraseSecretRef = srv.PassphraseSecretRef;
+                inMemory.JumpHostId = srv.JumpHostId;
+                inMemory.HostKeyFingerprintSha256 = srv.HostKeyFingerprintSha256;
+                inMemory.PrivilegeMode = srv.PrivilegeMode;
+                inMemory.UseSshAgent = srv.UseSshAgent;
             }
 
             for (var i = 0; i < InfrastructureMachines.Count; i++)

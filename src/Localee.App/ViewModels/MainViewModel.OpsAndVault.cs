@@ -158,12 +158,35 @@ public sealed partial class MainViewModel
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(app.LocalRepoPath) && Directory.Exists(app.LocalRepoPath))
+            var repoPath = app.LocalRepoPath;
+            if (string.IsNullOrWhiteSpace(repoPath) || !Directory.Exists(repoPath))
+            {
+                var localRoot = Apps
+                    .Where(a => !string.IsNullOrWhiteSpace(a.LocalRepoPath))
+                    .Select(a => Path.GetDirectoryName(a.LocalRepoPath))
+                    .FirstOrDefault(dir => !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir));
+                var repoName = app.GitHubRepo?.Trim().Trim('/').Split('/').LastOrDefault();
+                if (!string.IsNullOrWhiteSpace(localRoot))
+                {
+                    foreach (var name in new[] { repoName, app.Id }.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        var candidate = Path.Combine(localRoot, name);
+                        if (Directory.Exists(candidate))
+                        {
+                            repoPath = candidate;
+                            app.LocalRepoPath = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(repoPath) && Directory.Exists(repoPath))
             {
                 var candidates = new[] { ".env.example", ".env.sample", ".env.template", ".env.prod", ".env" };
                 foreach (var name in candidates)
                 {
-                    var path = Path.Combine(app.LocalRepoPath, name);
+                    var path = Path.Combine(repoPath, name);
                     if (!File.Exists(path))
                     {
                         continue;

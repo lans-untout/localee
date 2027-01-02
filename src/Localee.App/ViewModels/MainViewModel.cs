@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -47,6 +48,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private const int MaxLiveLogLines = 2000;
     private readonly List<string> _allLogLines = [];
+    private readonly ConcurrentQueue<string> _pendingUiLogLines = new();
+    private int _uiLogFlushScheduled;
     private readonly LocaleeRuntime _runtime;
     private readonly Dictionary<string, PageViewModelBase> _pages;
     private readonly Dictionary<string, DriftReport> _lastDriftByEnv = new(StringComparer.OrdinalIgnoreCase);
@@ -227,7 +230,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ["audit"] = new EnvironmentAuditPage(this),
             ["secrets"] = new SecretsVaultPage(this),
             ["operations"] = new OperationsPage(this),
-            ["settings"] = new SettingsPage(this)
+            ["settings"] = new SettingsPage(this),
+            ["server"] = new ServerDetailPage(this)
         };
 
         CurrentPage = _pages["deploy"];
@@ -688,37 +692,129 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void AppendLog(string line)
     {
+        AppendLogBatch([line]);
+    }
+
+    public void AppendLogBatch(IEnumerable<string> lines)
+    {
         if (_disposed)
         {
             return;
         }
 
-        var safe = _runtime.Redactor.Redact(line ?? string.Empty);
-        _allLogLines.Add(safe);
-        if (_allLogLines.Count > MaxLiveLogLines)
+        var source = lines?.ToList() ?? [];
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess() && !dispatcher.HasShutdownStarted)
         {
-            _allLogLines.RemoveAt(0);
+            dispatcher.BeginInvoke(new Action(() => AppendLogBatch(source)));
+            return;
         }
 
-        if (MatchesLogFilter(safe))
+        var safeLines = new List<string>();
+        foreach (var line in source)
         {
-            LiveLog.Add(safe);
-            while (LiveLog.Count > MaxLiveLogLines)
+            var safe = _runtime.Redactor.Redact(line ?? string.Empty);
+            safeLines.Add(safe);
+            _allLogLines.Add(safe);
+            if (_allLogLines.Count > MaxLiveLogLines)
             {
-                LiveLog.RemoveAt(0);
+                _allLogLines.RemoveAt(0);
             }
+
+            if (MatchesLogFilter(safe))
+            {
+                LiveLog.Add(safe);
+                while (LiveLog.Count > MaxLiveLogLines)
+                {
+                    LiveLog.RemoveAt(0);
+                }
+            }
+        }
+
+        if (safeLines.Count == 0)
+        {
+            return;
         }
 
         try
         {
             if (!string.IsNullOrEmpty(_logFilePath))
             {
-                File.AppendAllText(_logFilePath, $"{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss}Z {safe}{Environment.NewLine}");
+                var stamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                var sb = new System.Text.StringBuilder();
+                foreach (var safe in safeLines)
+                {
+                    sb.Append(stamp).Append('Z').Append(' ').AppendLine(safe);
+                }
+
+                File.AppendAllText(_logFilePath, sb.ToString());
             }
         }
         catch
         {
             // Best-effort diagnostics log
+        }
+    }
+
+    public void EnqueueOutputStreamLine(string line)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var parts = (line ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var part in parts)
+        {
+            _pendingUiLogLines.Enqueue(part);
+        }
+
+        if (Interlocked.CompareExchange(ref _uiLogFlushScheduled, 1, 0) != 0)
+        {
+            return;
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+        {
+            _uiLogFlushScheduled = 0;
+            return;
+        }
+
+        dispatcher.BeginInvoke(new Action(() => { _ = FlushOutputStreamLinesAsync(); }));
+    }
+
+    private async Task FlushOutputStreamLinesAsync()
+    {
+        await Task.Delay(80).ConfigureAwait(true);
+        _uiLogFlushScheduled = 0;
+        var batch = new List<string>();
+        while (_pendingUiLogLines.TryDequeue(out var line))
+        {
+            batch.Add(line);
+        }
+
+        if (batch.Count == 0)
+        {
+            return;
+        }
+
+        const int maxPerFlush = 120;
+        if (batch.Count > maxPerFlush)
+        {
+            var omitted = batch.Count - maxPerFlush;
+            var tail = batch.GetRange(batch.Count - maxPerFlush, maxPerFlush);
+            tail.Insert(0, $"... {omitted} output line(s) omitted for responsiveness ...");
+            AppendLogBatch(tail);
+        }
+        else
+        {
+            AppendLogBatch(batch);
         }
     }
 
@@ -771,11 +867,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsBusy = true;
         ActiveOperation = operationName;
         StatusMessage = "Running: " + operationName;
-        AppendLog(">>> START " + operationName);
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
+            AppendLog(">>> START " + operationName);
             var resultSummary = await operation(_operationCts.Token).ConfigureAwait(true);
             sw.Stop();
             StatusMessage = string.IsNullOrWhiteSpace(resultSummary)
@@ -873,13 +969,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         public Task EmitAsync(RunEvent runEvent, CancellationToken ct = default)
         {
             var line = $"[{runEvent.Kind}] {runEvent.Message}";
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.HasShutdownStarted)
-            {
-                return Task.CompletedTask;
-            }
-
-            dispatcher.BeginInvoke(new Action(() => vm.AppendLog(line)));
+            vm.EnqueueOutputStreamLine(line);
             return Task.CompletedTask;
         }
     }

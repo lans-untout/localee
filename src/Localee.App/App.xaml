@@ -43,6 +43,9 @@
             <DataTemplate DataType="{x:Type vm:SettingsPage}">
                 <views:SettingsView/>
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ServerDetailPage}">
+                <views:ServerDetailView/>
+            </DataTemplate>
 
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{DynamicResource BgCard}"/>

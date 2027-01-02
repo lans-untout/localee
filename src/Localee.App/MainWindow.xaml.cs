@@ -95,6 +95,9 @@ public partial class MainWindow : Window
         {
             if (_viewModel.IsOverlayOpen)
             {
+                MainOverlay.RenderTransformOrigin = new Point(
+                    Math.Clamp(_viewModel.OverlayOriginX, 0.0, 1.0),
+                    Math.Clamp(_viewModel.OverlayOriginY, 0.0, 1.0));
                 ShowOverlay(MainOverlay, MainOverlayScale);
             }
             else
@@ -204,27 +207,14 @@ public partial class MainWindow : Window
 
     private void OnLiveLogChanged(object sender, NotifyCollectionChangedEventArgs e)
     {
-        if (_viewModel.LiveLog.Count == 0)
+        if (_viewModel.LiveLog.Count == 0 || !_consoleExpanded)
         {
             return;
         }
 
         if (e.Action == NotifyCollectionChangedAction.Add)
         {
-            var lastLine = _viewModel.LiveLog[^1];
-            if (!_consoleExpanded &&
-                (lastLine.StartsWith(">>> STREAM", StringComparison.Ordinal) ||
-                 lastLine.StartsWith("[RunStarted]", StringComparison.Ordinal) ||
-                 lastLine.StartsWith("[StepStarted]", StringComparison.Ordinal)))
-            {
-                SetConsoleExpanded(true);
-                return;
-            }
-
-            if (_consoleExpanded)
-            {
-                LiveLogList.ScrollIntoView(lastLine);
-            }
+            LiveLogList.ScrollIntoView(_viewModel.LiveLog[^1]);
         }
     }
 
@@ -317,6 +307,10 @@ public partial class MainWindow : Window
             else if (_viewModel.IsOverlayOpen)
             {
                 _viewModel.CloseOverlayCommand.Execute(null);
+            }
+            else if (_consoleExpanded)
+            {
+                SetConsoleExpanded(false);
             }
             else
             {

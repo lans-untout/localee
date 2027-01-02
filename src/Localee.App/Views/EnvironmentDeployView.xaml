@@ -422,7 +422,43 @@
                     <TextBox Text="{Binding Main.MachineSettingsHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
 
                     <TextBlock Text="Hetzner Cloud server ID" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
-                    <TextBox Text="{Binding Main.MachineSettingsHetznerId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" ToolTip="Numeric server ID from Hetzner Cloud; leave blank to use SSH"/>
+                    <TextBox Text="{Binding Main.MachineSettingsHetznerId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" ToolTip="Numeric server ID from Hetzner Cloud"/>
+
+                    <TextBlock Text="SSH parameters" Style="{StaticResource H2Style}" Margin="0,0,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Port" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Main.MachineSettingsPort, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="User" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding Main.MachineSettingsUsername, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="SSH key path" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Main.MachineSettingsKeyPath, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="SSH key passphrase" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                        <PasswordBox x:Name="MachinePassphraseBox" Grid.Row="2" Grid.Column="1" Height="28" Margin="0,0,6,4" ToolTip="Stored encrypted in the vault as server/&lt;id&gt;/SSH_PASSPHRASE"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="Jump host ID" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,8,4"/>
+                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Main.MachineSettingsJumpHostId, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Pinned host key (SHA256)" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Main.MachineSettingsHostKeyFingerprint, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+                    <WrapPanel Margin="0,6,0,8">
+                        <CheckBox Content="Use sudo" IsChecked="{Binding Main.MachineSettingsPrivilegeSudo}"/>
+                        <CheckBox Content="Use SSH agent" IsChecked="{Binding Main.MachineSettingsUseSshAgent}"/>
+                        <Button Content="Test SSH &amp; Pin host key" Command="{Binding Main.TestMachineSshCommand}"/>
+                    </WrapPanel>
 
                     <WrapPanel>
                         <Button Content="Save settings" Click="OnSaveMachineSettingsClick" Style="{StaticResource PrimaryButton}"/>
