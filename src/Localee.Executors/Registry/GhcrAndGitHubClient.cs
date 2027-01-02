@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -66,12 +67,155 @@ public sealed class GhcrRegistryClient : IRegistryClient
     {
         var (registry, repoPath) = ParseRepository(imageRepository);
         var bearer = await GetRegistryBearerTokenAsync(registry, repoPath, ghcrToken, ct).ConfigureAwait(false);
+        return await ResolveDigestWithBearerAsync(registry, repoPath, tag, bearer, ct).ConfigureAwait(false);
+    }
 
+    public async Task<(string Digest, DateTimeOffset? CreatedAtUtc)> ResolveTagMetadataAsync(
+        string imageRepository,
+        string tag,
+        string ghcrToken,
+        CancellationToken ct = default)
+    {
+        var (registry, repoPath) = ParseRepository(imageRepository);
+        var bearer = await GetRegistryBearerTokenAsync(registry, repoPath, ghcrToken, ct).ConfigureAwait(false);
+        var manifestUrl = $"https://{registry}/v2/{repoPath}/manifests/{Uri.EscapeDataString(tag)}";
+        string digest = null;
+        string manifestJson = null;
+
+        using (var headReq = new HttpRequestMessage(HttpMethod.Head, manifestUrl))
+        {
+            AddManifestAccept(headReq);
+            if (!string.IsNullOrEmpty(bearer))
+            {
+                headReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            }
+
+            using var headResp = await _http.SendAsync(headReq, ct).ConfigureAwait(false);
+            if (headResp.IsSuccessStatusCode && headResp.Headers.TryGetValues("Docker-Content-Digest", out var values))
+            {
+                digest = values.FirstOrDefault();
+            }
+        }
+
+        using (var getReq = new HttpRequestMessage(HttpMethod.Get, manifestUrl))
+        {
+            AddManifestAccept(getReq);
+            if (!string.IsNullOrEmpty(bearer))
+            {
+                getReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            }
+
+            using var getResp = await _http.SendAsync(getReq, ct).ConfigureAwait(false);
+            if (!getResp.IsSuccessStatusCode)
+            {
+                return (digest, null);
+            }
+
+            if (digest is null && getResp.Headers.TryGetValues("Docker-Content-Digest", out var values))
+            {
+                digest = values.FirstOrDefault();
+            }
+
+            manifestJson = await getResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+
+        DateTimeOffset? createdAt = null;
+        try
+        {
+            using var manifestDoc = JsonDocument.Parse(manifestJson);
+            var manifestRoot = manifestDoc.RootElement;
+            string configDigest = null;
+
+            if (manifestRoot.TryGetProperty("manifests", out var manifests) && manifests.ValueKind == JsonValueKind.Array)
+            {
+                string selectedDigest = null;
+                foreach (var m in manifests.EnumerateArray())
+                {
+                    var d = m.TryGetProperty("digest", out var dEl) ? dEl.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(d))
+                    {
+                        continue;
+                    }
+
+                    if (selectedDigest is null)
+                    {
+                        selectedDigest = d;
+                    }
+
+                    if (m.TryGetProperty("platform", out var platform) &&
+                        platform.TryGetProperty("os", out var osEl) &&
+                        platform.TryGetProperty("architecture", out var archEl) &&
+                        string.Equals(osEl.GetString(), "linux", StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(archEl.GetString(), "amd64", StringComparison.OrdinalIgnoreCase))
+                    {
+                        selectedDigest = d;
+                        break;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(selectedDigest))
+                {
+                    using var childReq = new HttpRequestMessage(HttpMethod.Get, $"https://{registry}/v2/{repoPath}/manifests/{Uri.EscapeDataString(selectedDigest)}");
+                    AddManifestAccept(childReq);
+                    if (!string.IsNullOrEmpty(bearer))
+                    {
+                        childReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                    }
+
+                    using var childResp = await _http.SendAsync(childReq, ct).ConfigureAwait(false);
+                    if (childResp.IsSuccessStatusCode)
+                    {
+                        var childJson = await childResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        using var childDoc = JsonDocument.Parse(childJson);
+                        if (childDoc.RootElement.TryGetProperty("config", out var childConfig) &&
+                            childConfig.TryGetProperty("digest", out var childDigestEl))
+                        {
+                            configDigest = childDigestEl.GetString();
+                        }
+                    }
+                }
+            }
+            else if (manifestRoot.TryGetProperty("config", out var config) &&
+                     config.TryGetProperty("digest", out var configDigestEl))
+            {
+                configDigest = configDigestEl.GetString();
+            }
+
+            if (!string.IsNullOrWhiteSpace(configDigest))
+            {
+                using var blobReq = new HttpRequestMessage(HttpMethod.Get, $"https://{registry}/v2/{repoPath}/blobs/{Uri.EscapeDataString(configDigest)}");
+                blobReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.oci.image.config.v1+json"));
+                blobReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.docker.container.image.v1+json"));
+                if (!string.IsNullOrEmpty(bearer))
+                {
+                    blobReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                }
+
+                using var blobResp = await _http.SendAsync(blobReq, ct).ConfigureAwait(false);
+                if (blobResp.IsSuccessStatusCode)
+                {
+                    var blobJson = await blobResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    using var blobDoc = JsonDocument.Parse(blobJson);
+                    if (blobDoc.RootElement.TryGetProperty("created", out var createdEl) &&
+                        DateTimeOffset.TryParse(createdEl.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                    {
+                        createdAt = parsed;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Metadata enrichment is best-effort; digest is still returned.
+        }
+
+        return (digest, createdAt);
+    }
+
+    private async Task<string> ResolveDigestWithBearerAsync(string registry, string repoPath, string tag, string bearer, CancellationToken ct)
+    {
         using var req = new HttpRequestMessage(HttpMethod.Head, $"https://{registry}/v2/{repoPath}/manifests/{Uri.EscapeDataString(tag)}");
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.oci.image.index.v1+json"));
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.docker.distribution.manifest.list.v2+json"));
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.docker.distribution.manifest.v2+json"));
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.oci.image.manifest.v1+json"));
+        AddManifestAccept(req);
         if (!string.IsNullOrEmpty(bearer))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
@@ -89,6 +233,14 @@ public sealed class GhcrRegistryClient : IRegistryClient
         }
 
         return null;
+    }
+
+    private static void AddManifestAccept(HttpRequestMessage req)
+    {
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.oci.image.index.v1+json"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.docker.distribution.manifest.list.v2+json"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.docker.distribution.manifest.v2+json"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.oci.image.manifest.v1+json"));
     }
 
     public static (string Registry, string RepoPath) ParseRepository(string imageRepository)

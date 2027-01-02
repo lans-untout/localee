@@ -75,6 +75,7 @@ public sealed class ReleaseTagCacheEntry
     public int RepoCount { get; set; }
     public int TotalRepos { get; set; }
     public bool IsPinned { get; set; }
+    public DateTimeOffset? CreatedAtUtc { get; set; }
 }
 
 public sealed class ReleaseAppCache
@@ -82,6 +83,7 @@ public sealed class ReleaseAppCache
     public List<ReleaseTagCacheEntry> AvailableVersions { get; set; } = [];
     public DateTimeOffset? VersionsLoadedAtUtc { get; set; }
     public Dictionary<string, List<ReleaseStatusChip>> EnvChips { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> LiveTags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<ReleaseCertRow> CertRows { get; set; } = [];
     public string StatusSummary { get; set; } = string.Empty;
     public DateTimeOffset? StatusCheckedAtUtc { get; set; }
@@ -144,7 +146,13 @@ public sealed partial class MainViewModel
         public int RepoCount { get; set; }
         public int TotalRepos { get; set; }
         public bool IsPinned { get; set; }
+        public DateTimeOffset? CreatedAtUtc { get; set; }
     }
+
+    private static readonly HashSet<string> MutableReleaseAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "latest", "production", "prod", "staging", "stage", "main", "master", "dev", "develop", "canary", "nightly", "edge"
+    };
 
     private static readonly JsonSerializerOptions ReleaseCacheJson = new()
     {
@@ -154,6 +162,7 @@ public sealed partial class MainViewModel
 
     private readonly List<ReleaseTagEntry> _availableReleaseTags = [];
     private readonly Dictionary<string, List<ReleaseStatusChip>> _envStatusChips = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _liveTagByEnv = new(StringComparer.OrdinalIgnoreCase);
     private string _releaseTagsAppId = string.Empty;
     private DateTimeOffset? _releaseVersionsLoadedAtUtc;
     private ReleaseBoardCacheFile _releaseCache;
@@ -479,6 +488,7 @@ public sealed partial class MainViewModel
             _availableReleaseTags.Clear();
             _releaseVersionsLoadedAtUtc = null;
             _envStatusChips.Clear();
+            _liveTagByEnv.Clear();
             AppCertRows.Clear();
             AppStatusSummaryText = "Status not scanned yet.";
             _visibleVersionLimit = InitialVisibleReleaseVersions;
@@ -511,19 +521,21 @@ public sealed partial class MainViewModel
             var previousTag = previousRecord?.Tag ?? string.Empty;
             var canRollback = !string.IsNullOrWhiteSpace(previousTag);
 
+            var liveTag = _liveTagByEnv.TryGetValue(env.Id, out var detectedTag) ? detectedTag : string.Empty;
+            var effectiveTag = !string.IsNullOrWhiteSpace(liveTag) ? liveTag : current?.Tag;
             var summary = new ReleaseEnvSummary
             {
                 EnvId = env.Id,
                 Name = env.Name,
                 ServerId = env.ServerId,
-                DeployedTag = string.IsNullOrWhiteSpace(current?.Tag) ? "(not deployed)" : current.Tag,
+                DeployedTag = string.IsNullOrWhiteSpace(effectiveTag) ? "(not deployed)" : effectiveTag,
                 DigestText = current is null
-                    ? "No release recorded"
+                    ? (string.IsNullOrWhiteSpace(liveTag) ? "No release recorded" : "Detected from running containers")
                     : (string.IsNullOrWhiteSpace(firstDigest)
                         ? "No digest recorded"
                         : ShortDigest(firstDigest) + (digests.Count > 1 ? $" · {digests.Count} images" : string.Empty)),
                 DeployedAtText = current is null
-                    ? "Never deployed"
+                    ? (string.IsNullOrWhiteSpace(liveTag) ? "Never deployed" : "Detected from running containers")
                     : "Deployed " + current.DeployedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC",
                 PreviousTag = previousTag,
                 CanRollback = canRollback,
@@ -551,29 +563,50 @@ public sealed partial class MainViewModel
         var entries = new List<ReleaseTagEntry>(_availableReleaseTags);
         foreach (var env in envs)
         {
-            var tag = env.CurrentRelease?.Tag;
-            if (string.IsNullOrWhiteSpace(tag) ||
-                entries.Any(e => string.Equals(e.Tag, tag, StringComparison.OrdinalIgnoreCase)))
+            var candidateTags = new List<string>();
+            if (_liveTagByEnv.TryGetValue(env.Id, out var liveTag) && !string.IsNullOrWhiteSpace(liveTag))
             {
-                continue;
+                candidateTags.Add(liveTag);
             }
 
-            entries.Add(new ReleaseTagEntry
+            if (!string.IsNullOrWhiteSpace(env.CurrentRelease?.Tag) &&
+                !candidateTags.Contains(env.CurrentRelease.Tag, StringComparer.OrdinalIgnoreCase))
             {
-                Tag = tag,
-                Digest = env.CurrentRelease?.Digests?.Values.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)) ?? string.Empty,
-                IsPinned = true
-            });
+                candidateTags.Add(env.CurrentRelease.Tag);
+            }
+
+            foreach (var tag in candidateTags)
+            {
+                if (string.IsNullOrWhiteSpace(tag) ||
+                    entries.Any(e => string.Equals(e.Tag, tag, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                entries.Add(new ReleaseTagEntry
+                {
+                    Tag = tag,
+                    Digest = string.Equals(env.CurrentRelease?.Tag, tag, StringComparison.OrdinalIgnoreCase)
+                        ? env.CurrentRelease?.Digests?.Values.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)) ?? string.Empty
+                        : string.Empty,
+                    IsPinned = true
+                });
+            }
         }
 
         for (var i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
             var deployedOn = envs
-                .Where(e => string.Equals(e.CurrentRelease?.Tag, entry.Tag, StringComparison.OrdinalIgnoreCase))
+                .Where(e => IsTagDeployedOnEnv(e, entry.Tag))
                 .Select(e => e.Name)
                 .ToList();
             var metaParts = new List<string>();
+            if (entry.CreatedAtUtc.HasValue)
+            {
+                metaParts.Add(entry.CreatedAtUtc.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
+
             if (entry.TotalRepos > 0)
             {
                 metaParts.Add($"{entry.RepoCount}/{entry.TotalRepos} image repos");
@@ -596,7 +629,7 @@ public sealed partial class MainViewModel
 
             foreach (var env in envs)
             {
-                var isDeployed = string.Equals(env.CurrentRelease?.Tag, entry.Tag, StringComparison.OrdinalIgnoreCase);
+                var isDeployed = IsTagDeployedOnEnv(env, entry.Tag);
                 row.Cells.Add(new ReleaseMatrixCell
                 {
                     EnvId = env.Id,
@@ -682,7 +715,7 @@ public sealed partial class MainViewModel
                 foreach (var tagInfo in tags)
                 {
                     var tag = tagInfo.Tag?.Trim();
-                    if (string.IsNullOrWhiteSpace(tag))
+                    if (string.IsNullOrWhiteSpace(tag) || MutableReleaseAliases.Contains(tag))
                     {
                         continue;
                     }
@@ -697,8 +730,8 @@ public sealed partial class MainViewModel
                 }
             }
 
-            var sortedTags = SortReleaseTags(tagMap.Keys).Take(MaxAvailableReleaseVersions).ToList();
-            foreach (var tag in sortedTags)
+            var candidates = SortReleaseTags(tagMap.Keys).Take(MaxAvailableReleaseVersions * 2).ToList();
+            foreach (var tag in candidates)
             {
                 var entry = tagMap[tag];
                 entry.TotalRepos = repos.Count;
@@ -709,14 +742,33 @@ public sealed partial class MainViewModel
 
                 try
                 {
-                    var digest = await _runtime.RegistryClient.ResolveDigestAsync(entry.PrimaryRepo, entry.Tag, token, ct).ConfigureAwait(true);
-                    entry.Digest = digest ?? string.Empty;
+                    var metadata = await _runtime.RegistryClient.ResolveTagMetadataAsync(entry.PrimaryRepo, entry.Tag, token, ct).ConfigureAwait(true);
+                    entry.Digest = metadata.Digest ?? string.Empty;
+                    entry.CreatedAtUtc = metadata.CreatedAtUtc;
                 }
                 catch (Exception ex)
                 {
-                    AppendLog($"Digest lookup failed for {entry.Tag}: {_runtime.Redactor.Redact(ex.Message)}");
+                    AppendLog($"Version metadata lookup failed for {entry.Tag}: {_runtime.Redactor.Redact(ex.Message)}");
                 }
             }
+
+            candidates.Sort((a, b) =>
+            {
+                var dateA = tagMap[a].CreatedAtUtc;
+                var dateB = tagMap[b].CreatedAtUtc;
+                if (dateA.HasValue && dateB.HasValue && dateA.Value != dateB.Value)
+                {
+                    return dateB.Value.CompareTo(dateA.Value);
+                }
+
+                if (dateA.HasValue != dateB.HasValue)
+                {
+                    return dateA.HasValue ? -1 : 1;
+                }
+
+                return CompareReleaseTagsDesc(a, b);
+            });
+            var sortedTags = candidates.Take(MaxAvailableReleaseVersions).ToList();
 
             _availableReleaseTags.Clear();
             foreach (var tag in sortedTags)
@@ -871,7 +923,8 @@ public sealed partial class MainViewModel
                 PrimaryRepo = entry.PrimaryRepo,
                 RepoCount = entry.RepoCount,
                 TotalRepos = entry.TotalRepos,
-                IsPinned = entry.IsPinned
+                IsPinned = entry.IsPinned,
+                CreatedAtUtc = entry.CreatedAtUtc
             });
         }
 
@@ -881,6 +934,15 @@ public sealed partial class MainViewModel
         foreach (var pair in cached.EnvChips ?? [])
         {
             _envStatusChips[pair.Key] = [.. (pair.Value ?? []).Select(c => new ReleaseStatusChip { Text = c.Text, Severity = c.Severity })];
+        }
+
+        _liveTagByEnv.Clear();
+        foreach (var pair in cached.LiveTags ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Value))
+            {
+                _liveTagByEnv[pair.Key] = pair.Value;
+            }
         }
 
         AppCertRows.Clear();
@@ -920,13 +982,15 @@ public sealed partial class MainViewModel
                         PrimaryRepo = e.PrimaryRepo,
                         RepoCount = e.RepoCount,
                         TotalRepos = e.TotalRepos,
-                        IsPinned = e.IsPinned
+                        IsPinned = e.IsPinned,
+                        CreatedAtUtc = e.CreatedAtUtc
                     })],
                     VersionsLoadedAtUtc = _releaseVersionsLoadedAtUtc,
                     EnvChips = _envStatusChips.ToDictionary(
                         pair => pair.Key,
                         pair => pair.Value.Select(c => new ReleaseStatusChip { Text = c.Text, Severity = c.Severity }).ToList(),
                         StringComparer.OrdinalIgnoreCase),
+                    LiveTags = new Dictionary<string, string>(_liveTagByEnv, StringComparer.OrdinalIgnoreCase),
                     CertRows = [.. AppCertRows.Select(r => new ReleaseCertRow
                     {
                         Domain = r.Domain,
@@ -1258,19 +1322,6 @@ public sealed partial class MainViewModel
                     });
                 }
 
-                try
-                {
-                    var drift = await _runtime.DriftDetector.CheckDriftAsync(scopedWs, env, ct).ConfigureAwait(true);
-                    chips.Add(drift.HasDrift
-                        ? new ReleaseStatusChip { Text = $"Drift {drift.Items.Count}", Severity = "warn" }
-                        : new ReleaseStatusChip { Text = "Drift clean", Severity = "ok" });
-                }
-                catch (Exception ex)
-                {
-                    AppendLog($"Drift check note ({env.Name}): {_runtime.Redactor.Redact(ex.Message)}");
-                    chips.Add(new ReleaseStatusChip { Text = "Drift n/a", Severity = "neutral" });
-                }
-
                 _envStatusChips[env.Id] = chips;
             }
 
@@ -1290,6 +1341,112 @@ public sealed partial class MainViewModel
 
             return AppStatusSummaryText;
         }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RefreshEnvLiveTagAsync(ReleaseEnvSummary envCard)
+    {
+        if (envCard is null)
+        {
+            return;
+        }
+
+        var targetAppId = SelectedApp?.Id ?? string.Empty;
+        await RunOperationAsync($"Detect deployed tag via SSH ({envCard.Name})", async ct =>
+        {
+            var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
+            var env = ws.FindEnvironment(envCard.EnvId);
+            if (env is null)
+            {
+                return "Environment not found.";
+            }
+
+            await DetectLiveDeployedTagAsync(ws, env, ct).ConfigureAwait(true);
+            if (string.Equals(SelectedApp?.Id, targetAppId, StringComparison.OrdinalIgnoreCase))
+            {
+                RebuildReleaseBoard();
+                PersistReleaseBoardCache(targetAppId);
+            }
+
+            return _liveTagByEnv.TryGetValue(env.Id, out var tag) && !string.IsNullOrWhiteSpace(tag)
+                ? $"Detected deployed tag '{tag}' on {env.Name} via SSH."
+                : $"No running container image tag detected on {env.Name}.";
+        }).ConfigureAwait(true);
+    }
+
+    private async Task DetectLiveDeployedTagAsync(Workspace ws, EnvironmentDefinition env, CancellationToken ct)
+    {
+        try
+        {
+            var srv = ws.FindServer(env.ServerId);
+            if (srv is null)
+            {
+                _liveTagByEnv.Remove(env.Id);
+                return;
+            }
+
+            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
+            var containers = await _runtime.ComposeExecutor.GetStatusAsync(session, env, ct).ConfigureAwait(true);
+            var tags = containers
+                .Where(c => string.Equals(c.State, "running", StringComparison.OrdinalIgnoreCase))
+                .Select(c => ExtractImageTag(c.Image))
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+            if (tags.Count == 0)
+            {
+                _liveTagByEnv.Remove(env.Id);
+                return;
+            }
+
+            _liveTagByEnv[env.Id] = tags
+                .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count())
+                .Select(g => g.Key)
+                .First();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Live tag detection note ({env.Name}): {_runtime.Redactor.Redact(ex.Message)}");
+        }
+    }
+
+    private bool IsTagDeployedOnEnv(EnvironmentDefinition env, string tag)
+    {
+        if (_liveTagByEnv.TryGetValue(env.Id, out var live) && !string.IsNullOrWhiteSpace(live))
+        {
+            return string.Equals(live, tag, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(env.CurrentRelease?.Tag, tag, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ExtractImageTag(string image)
+    {
+        if (string.IsNullOrWhiteSpace(image))
+        {
+            return string.Empty;
+        }
+
+        var value = image.Trim();
+        var at = value.IndexOf('@');
+        if (at >= 0)
+        {
+            value = value[..at];
+        }
+
+        if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        var lastSlash = value.LastIndexOf('/');
+        var lastColon = value.LastIndexOf(':');
+        if (lastColon > lastSlash && lastColon < value.Length - 1)
+        {
+            return value[(lastColon + 1)..];
+        }
+
+        return string.Empty;
     }
 
     private static string ResolvePrimaryDomain(EnvironmentDefinition env)

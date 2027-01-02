@@ -67,6 +67,7 @@
                          Height="160"
                          MaxHeight="160"
                          Visibility="Collapsed"
+                         SelectionMode="Extended"
                          FontFamily="Consolas"
                          FontSize="11.5"
                          VirtualizingPanel.IsVirtualizing="True"

@@ -325,6 +325,7 @@ public sealed class BackupManager : IBackupManager
         string kind,
         ExecutionMode mode,
         IRunEventSink liveSink = null,
+        bool acquireRemoteLock = true,
         CancellationToken ct = default)
     {
         var server = workspace.FindServer(env.ServerId)
@@ -473,7 +474,7 @@ public sealed class BackupManager : IBackupManager
             Events = sink
         };
 
-        var result = await new PipelineRunner(_lockManager).RunAsync(new PipelineDefinition { ActionName = run.Action, Steps = steps }, ctxObj, ct).ConfigureAwait(false);
+        var result = await new PipelineRunner(_lockManager).RunAsync(new PipelineDefinition { ActionName = run.Action, Steps = steps, AcquireRemoteLock = acquireRemoteLock }, ctxObj, ct).ConfigureAwait(false);
         await _runStore.SaveRunHeaderAsync(result.Run, ct).ConfigureAwait(false);
         return result;
     }

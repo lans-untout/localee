@@ -728,7 +728,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
         SelfBackup = new SelfBackupService(Paths, SettingsStore, Portability, RunStore);
         Notifications = new InMemoryNotificationService();
 
-        SshExecutor = new SshNetExecutor(Vault, Redactor);
+        SshExecutor = new SshNetExecutor(Vault, Redactor, new SshAccessLogger(Paths.LogsDirectory));
         LockManager = new RemoteLockManager(RunStore);
         TunnelManager = new TunnelManager(SshExecutor);
         TerminalLauncher = new WindowsTerminalLauncher();
@@ -753,7 +753,7 @@ public sealed class LocaleeRuntime : IAsyncDisposable
         DiagnosticsCollector = new DiagnosticsCollector(SshExecutor, Vault, Redactor, ComposeExecutor, DriftDetector, RunStore, ServerAuditExecutor);
         DeployExecutor = new DeployExecutor(
             SshExecutor, Vault, Redactor, RunStore, WorkspaceStore, LockManager,
-            ComposeExecutor, ConfigManager, RegistryClient, ReleaseNotesClient, DnsProbe, HttpProbe, BackupManager);
+            ComposeExecutor, ConfigManager, RegistryClient, ReleaseNotesClient, DnsProbe, HttpProbe);
         BootstrapExecutor = new BootstrapExecutor(
             SshExecutor, Vault, Redactor, RunStore, LockManager, DnsProbe, ServerAuditExecutor,
             ConfigManager, DatabaseManager, NginxManager, DeployExecutor, TimerManager);

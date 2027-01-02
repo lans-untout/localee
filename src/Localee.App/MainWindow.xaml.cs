@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
     private bool _consoleExpanded;
     private bool _helloPromptInProgress;
+    private ScrollViewer _liveLogScrollViewer;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -58,9 +60,9 @@ public partial class MainWindow : Window
                     _ = PromptWindowsHelloAsync();
                 }
             }
-            else
+            else if (_consoleExpanded)
             {
-                LiveLogList.ScrollIntoView(_viewModel.LiveLog.Count > 0 ? _viewModel.LiveLog[^1] : null);
+                ScheduleLiveLogTailScroll();
             }
         };
     }
@@ -201,7 +203,7 @@ public partial class MainWindow : Window
         LogToggleButton.Content = TryFindResource(key) as string ?? (expanded ? "Hide Console" : "Show Console");
         if (expanded && _viewModel.LiveLog.Count > 0)
         {
-            LiveLogList.ScrollIntoView(_viewModel.LiveLog[^1]);
+            ScheduleLiveLogTailScroll();
         }
     }
 
@@ -212,10 +214,59 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Action == NotifyCollectionChangedAction.Add)
+        if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Reset or NotifyCollectionChangedAction.Replace)
+        {
+            ScheduleLiveLogTailScroll();
+        }
+    }
+
+    private void ScheduleLiveLogTailScroll()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ScrollLiveLogToTail));
+    }
+
+    private void ScrollLiveLogToTail()
+    {
+        if (!_consoleExpanded || _viewModel.LiveLog.Count == 0)
+        {
+            return;
+        }
+
+        _liveLogScrollViewer ??= FindVisualChild<ScrollViewer>(LiveLogList);
+        if (_liveLogScrollViewer is not null)
+        {
+            _liveLogScrollViewer.ScrollToEnd();
+        }
+        else
         {
             LiveLogList.ScrollIntoView(_viewModel.LiveLog[^1]);
         }
+    }
+
+    private static T FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        if (parent is null)
+        {
+            return null;
+        }
+
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            var nested = FindVisualChild<T>(child);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private void OnUnlockClick(object sender, RoutedEventArgs e)
@@ -329,6 +380,33 @@ public partial class MainWindow : Window
             }
 
             e.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.Control && _consoleExpanded && LiveLogList.IsKeyboardFocusWithin)
+        {
+            if (e.Key == Key.C && LiveLogList.SelectedItems.Count > 0)
+            {
+                var text = string.Join(Environment.NewLine, LiveLogList.SelectedItems.Cast<object>());
+                try
+                {
+                    Clipboard.SetText(text);
+                    _viewModel.StatusMessage = $"Copied {LiveLogList.SelectedItems.Count} console line(s).";
+                }
+                catch (Exception ex)
+                {
+                    _viewModel.StatusMessage = "Copy failed: " + ex.Message;
+                }
+
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.A)
+            {
+                LiveLogList.SelectAll();
+                e.Handled = true;
+            }
         }
     }
 

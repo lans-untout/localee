@@ -202,7 +202,7 @@ public interface IDatabaseManager
 public interface IBackupManager
 {
     Task<IReadOnlyList<BackupRecord>> ListBackupsAsync(ISshSession session, EnvironmentDefinition env, CancellationToken ct = default);
-    Task<PipelineResult> RunBackupAsync(Workspace workspace, EnvironmentDefinition env, string kind, ExecutionMode mode, IRunEventSink liveSink = null, CancellationToken ct = default);
+    Task<PipelineResult> RunBackupAsync(Workspace workspace, EnvironmentDefinition env, string kind, ExecutionMode mode, IRunEventSink liveSink = null, bool acquireRemoteLock = true, CancellationToken ct = default);
     Task<PipelineResult> RestoreToScratchDrillAsync(Workspace workspace, EnvironmentDefinition env, string remoteDumpPath, ExecutionMode mode, IRunEventSink liveSink = null, CancellationToken ct = default);
 }
 

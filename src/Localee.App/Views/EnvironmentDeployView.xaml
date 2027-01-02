@@ -119,6 +119,16 @@
                         <StackPanel>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right"
+                                        Content="&#xE72C;"
+                                        FontFamily="Segoe MDL2 Assets"
+                                        FontSize="12"
+                                        Padding="5,2"
+                                        Margin="4,0,0,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Refresh deployed tag via SSH"
+                                        Command="{Binding DataContext.Main.RefreshEnvLiveTagCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                        CommandParameter="{Binding}"/>
+                                <Button DockPanel.Dock="Right"
                                         Content="&#xE8A7;"
                                         FontFamily="Segoe MDL2 Assets"
                                         FontSize="13"

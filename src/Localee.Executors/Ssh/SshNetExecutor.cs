@@ -23,13 +23,15 @@ public sealed class SshNetExecutor : ISshExecutor
 {
     private readonly ISecretVault _vault;
     private readonly IRedactor _redactor;
+    private readonly SshAccessLogger _sshLog;
     private readonly ConcurrentDictionary<string, PooledSession> _pool = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _connectGate = new(1, 1);
 
-    public SshNetExecutor(ISecretVault vault, IRedactor redactor)
+    public SshNetExecutor(ISecretVault vault, IRedactor redactor, SshAccessLogger sshLog = null)
     {
         _vault = vault;
         _redactor = redactor;
+        _sshLog = sshLog;
     }
 
     public async Task<ISshSession> GetSessionAsync(Workspace workspace, ServerDefinition server, CancellationToken ct = default)
@@ -191,12 +193,13 @@ public sealed class SshNetExecutor : ISshExecutor
         sshClient.HostKeyReceived += VerifyHostKey;
         sftpClient.HostKeyReceived += VerifyHostKey;
 
+        _sshLog?.Log(server, $"CONNECT {server.Username}@{server.Host}:{targetPort}" + (string.IsNullOrWhiteSpace(server.JumpHostId) ? string.Empty : $" via jump '{server.JumpHostId}'"));
         try
         {
             await sshClient.ConnectAsync(ct).ConfigureAwait(false);
             await sftpClient.ConnectAsync(ct).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
             sshClient.Dispose();
             sftpClient.Dispose();
@@ -205,6 +208,7 @@ public sealed class SshNetExecutor : ISshExecutor
                 await jumpForward.DisposeAsync().ConfigureAwait(false);
             }
 
+            _sshLog?.Log(server, "CONNECT FAILED: " + _redactor.Redact(ex.Message));
             if (mismatchEx is not null)
             {
                 throw mismatchEx;
@@ -218,7 +222,8 @@ public sealed class SshNetExecutor : ISshExecutor
             throw;
         }
 
-        var session = new SshNetSession(server, sshClient, sftpClient, _redactor);
+        _sshLog?.Log(server, $"CONNECTED {server.Username}@{server.Host}:{server.Port}");
+        var session = new SshNetSession(server, sshClient, sftpClient, _redactor, _sshLog);
         return new PooledSession(session, sshClient, sftpClient, jumpForward);
     }
 
@@ -352,22 +357,28 @@ public sealed class SshNetSession : ISshSession
     private readonly SshClient _ssh;
     private readonly SftpClient _sftp;
     private readonly IRedactor _redactor;
+    private readonly SshAccessLogger _sshLog;
     private readonly SemaphoreSlim _sftpGate = new(1, 1);
 
     public ServerDefinition Server { get; }
 
-    public SshNetSession(ServerDefinition server, SshClient ssh, SftpClient sftp, IRedactor redactor)
+    public SshNetSession(ServerDefinition server, SshClient ssh, SftpClient sftp, IRedactor redactor, SshAccessLogger sshLog = null)
     {
         Server = server;
         _ssh = ssh;
         _sftp = sftp;
         _redactor = redactor;
+        _sshLog = sshLog;
     }
 
     public async Task<CommandResult> RunAsync(RemoteCommand command, IProgress<OutputLine> output = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         var sw = Stopwatch.StartNew();
+        var commandSummary = command.RawScript is not null
+            ? "script: " + (command.RawScript.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty).Trim()
+            : PosixShell.FormatCommand(command.Executable, command.Arguments);
+        _sshLog?.Log(Server, _redactor.Redact("EXEC " + commandSummary));
 
         string tempSecretPath = null;
         string tempStdinPath = null;
@@ -427,13 +438,24 @@ public sealed class SshNetSession : ISshSession
                 output?.Report(new OutputLine(DateTimeOffset.UtcNow, tailErr, true));
             }
 
+            var exitCode = sshCmd.ExitStatus ?? -1;
+            var stderrText = stdErrSb.ToString();
+            _sshLog?.Log(
+                Server,
+                _redactor.Redact($"EXEC DONE exit={exitCode} duration={sw.ElapsedMilliseconds}ms{(exitCode == 0 ? string.Empty : " stderr=" + Truncate(stderrText, 300))}"));
+
             return new CommandResult
             {
-                ExitCode = sshCmd.ExitStatus ?? -1,
+                ExitCode = exitCode,
                 StdOut = stdOutSb.ToString(),
-                StdErr = stdErrSb.ToString(),
+                StdErr = stderrText,
                 Duration = sw.Elapsed
             };
+        }
+        catch (Exception ex)
+        {
+            _sshLog?.Log(Server, "EXEC FAILED: " + _redactor.Redact(ex.Message));
+            throw;
         }
         finally
         {
@@ -442,11 +464,23 @@ public sealed class SshNetSession : ISshSession
         }
     }
 
+    private static string Truncate(string value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = value.Trim().Replace('\r', ' ').Replace('\n', ' ');
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength] + "...";
+    }
+
     public async Task<byte[]> ReadFileAsync(string remotePath, CancellationToken ct = default)
     {
         await _sftpGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            _sshLog?.Log(Server, $"SFTP READ {remotePath}");
             using var ms = new MemoryStream();
             await Task.Run(() => _sftp.DownloadFile(remotePath, ms), ct).ConfigureAwait(false);
             return ms.ToArray();
@@ -477,6 +511,7 @@ public sealed class SshNetSession : ISshSession
         bool createRemoteBackup = true,
         CancellationToken ct = default)
     {
+        _sshLog?.Log(Server, $"SFTP WRITE {remotePath} ({content.Length} bytes, mode 0{Convert.ToString(unixModeOctal, 8)})");
         var dir = remotePath.Contains('/') ? remotePath[..remotePath.LastIndexOf('/')] : "/";
         if (string.IsNullOrEmpty(dir))
         {

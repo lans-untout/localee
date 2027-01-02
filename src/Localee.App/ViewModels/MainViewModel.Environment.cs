@@ -607,48 +607,16 @@ public sealed partial class MainViewModel
 
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
 
-            // 1. Local repo .env fallback first (instant, works offline)
+            // Local repo .env fallback only (no automatic SSH; remote pull is an explicit action)
             await TryLoadLocalRepoEnvAsync(env, ws, ct).ConfigureAwait(true);
-
-            // 2. Remote .env over SSH (authoritative; overrides local when reachable)
-            var srv = ws.FindServer(env.ServerId);
-            if (srv is null)
-            {
-                return;
-            }
-
-            var session = await _runtime.SshExecutor.GetSessionAsync(ws, srv, ct).ConfigureAwait(true);
-            var envFilePath = ResolveEnvFilePath(env);
-            if (!await session.FileExistsAsync(envFilePath, ct).ConfigureAwait(true))
-            {
-                AppendLog($"[PARAMS] Remote {envFilePath} not found for {env.Name}; keeping current parameters.");
-                EnvParamsSourceStatus = $"Remote {envFilePath} not found. {EnvParamsSourceStatus}";
-                return;
-            }
-
-            var summary = await PullRemoteEnvCoreAsync(env, ws, session, envFilePath, ct).ConfigureAwait(true);
-            if (!string.Equals(SelectedEnvironment?.Id, env.Id, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            AppendLog($"[PARAMS] Auto-loaded remote {envFilePath}: {summary}");
-            await RefreshSecretsAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
             // Superseded by another environment selection
         }
-        catch (HostKeyUnpinnedException ex)
-        {
-            EnvParamsSourceStatus = $"Remote .env not loaded: SSH host key for {ex.Host} is not pinned. Pin it in Operations → Inventory & Templates → Test SSH & Pin Host Key. {EnvParamsSourceStatus}";
-            AppendLog($"[PARAMS] Auto-load remote .env for {env.Name} skipped: {ex.Message}");
-        }
         catch (Exception ex)
         {
-            var safe = _runtime.Redactor.Redact(ex.Message);
-            EnvParamsSourceStatus = $"Remote .env not loaded ({safe}). {EnvParamsSourceStatus}";
-            AppendLog($"[PARAMS] Auto-load .env for {env.Name} skipped: {safe}");
+            AppendLog($"[PARAMS] Local repo env auto-load for {env.Name} skipped: {_runtime.Redactor.Redact(ex.Message)}");
         }
     }
 

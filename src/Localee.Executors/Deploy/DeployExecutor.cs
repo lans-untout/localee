@@ -32,7 +32,6 @@ public sealed class DeployExecutor : IDeployExecutor
     private readonly IReleaseNotesClient _releaseNotes;
     private readonly IDnsProbe _dnsProbe;
     private readonly IHttpProbe _httpProbe;
-    private readonly IBackupManager _backupManager;
 
     public DeployExecutor(
         ISshExecutor sshExecutor,
@@ -46,8 +45,7 @@ public sealed class DeployExecutor : IDeployExecutor
         IRegistryClient registry,
         IReleaseNotesClient releaseNotes,
         IDnsProbe dnsProbe,
-        IHttpProbe httpProbe,
-        IBackupManager backupManager = null)
+        IHttpProbe httpProbe)
     {
         _sshExecutor = sshExecutor;
         _vault = vault;
@@ -61,7 +59,6 @@ public sealed class DeployExecutor : IDeployExecutor
         _releaseNotes = releaseNotes;
         _dnsProbe = dnsProbe;
         _httpProbe = httpProbe;
-        _backupManager = backupManager;
     }
 
     public async Task<PreflightReport> RunPreflightAsync(Workspace workspace, EnvironmentDefinition env, CancellationToken ct = default)
@@ -227,21 +224,7 @@ public sealed class DeployExecutor : IDeployExecutor
 
         var steps = new List<IPipelineStep>();
 
-        // 1. Pre-deploy backup
-        if (!skipBackup && env.BackupPolicy.PreDeployBackupEnabled && _backupManager is not null && env.BackupPolicy.Databases.Count > 0)
-        {
-            steps.Add(new ActionStep("backup", "Pre-deploy Postgres backup", true, TimeSpan.FromMinutes(10),
-                _ => new StepPlan("backup", "Pre-deploy Postgres backup", true, $"Dump databases [{string.Join(", ", env.BackupPolicy.Databases)}]", ["pg_dump -Fc <db>"]),
-                async (ctx, token) =>
-                {
-                    var backupRes = await _backupManager.RunBackupAsync(ctx.Workspace, ctx.Environment, "postgres", ExecutionMode.Execute, liveSink, token).ConfigureAwait(false);
-                    return backupRes.Succeeded
-                        ? StepResult.Ok("backup", "Pre-deploy database backup completed.")
-                        : StepResult.Fail("backup", $"Pre-deploy backup failed: {backupRes.Run.Summary}");
-                }));
-        }
-
-        // 2. GHCR read-only login (token via stdin, never argv)
+        // 1. GHCR read-only login (token via stdin, never argv)
         var ghcrSecretRef = await FindFirstAvailableSecretRefAsync(
             [
                 "global/GITHUB_TOKEN",
@@ -338,7 +321,54 @@ public sealed class DeployExecutor : IDeployExecutor
                 return res.Succeeded ? StepResult.Ok("pull", "Images pulled.") : StepResult.Fail("pull", $"Pull failed: {res.StdErr}");
             }));
 
-        // 4. Docker compose up -d --remove-orphans
+        // 4. Database migrations (only when a migrator service is configured)
+        var migratorService = ResolveMigratorService(env);
+        if (!string.IsNullOrWhiteSpace(migratorService))
+        {
+            steps.Add(new ActionStep("migrate", "Database migrations", true, TimeSpan.FromMinutes(15),
+                _ => new StepPlan("migrate", "Database migrations", true, $"Check '{migratorService}' with --check, then apply pending migrations", [$"docker compose run --rm -T {migratorService} --check", $"docker compose run --rm -T {migratorService}"]),
+                async (ctx, token) =>
+                {
+                    var imageEnv = BuildImageEnvironment(env, targetTag);
+                    var checkArgs = BuildMigratorRunArgs(env, migratorService);
+                    checkArgs.Add("--check");
+                    var checkRes = await ctx.Ssh.RunAsync(new RemoteCommand
+                    {
+                        Executable = "docker",
+                        Arguments = checkArgs,
+                        WorkingDirectory = env.DeployPath,
+                        TempEnvSecrets = imageEnv,
+                        Timeout = TimeSpan.FromMinutes(5)
+                    }, ctx.CreateStepProgress("migrate"), token).ConfigureAwait(false);
+
+                    if (checkRes.ExitCode == 0)
+                    {
+                        return StepResult.Ok("migrate", "No pending database migrations.");
+                    }
+
+                    if (checkRes.ExitCode != 2)
+                    {
+                        return StepResult.Fail("migrate", $"Migration check failed (exit {checkRes.ExitCode}): {checkRes.StdErr.Trim()}");
+                    }
+
+                    await ctx.EmitLineAsync("migrate", "Pending database migrations detected; applying.", false, token).ConfigureAwait(false);
+                    var applyArgs = BuildMigratorRunArgs(env, migratorService);
+                    var applyRes = await ctx.Ssh.RunAsync(new RemoteCommand
+                    {
+                        Executable = "docker",
+                        Arguments = applyArgs,
+                        WorkingDirectory = env.DeployPath,
+                        TempEnvSecrets = imageEnv,
+                        Timeout = TimeSpan.FromMinutes(15)
+                    }, ctx.CreateStepProgress("migrate"), token).ConfigureAwait(false);
+
+                    return applyRes.Succeeded
+                        ? StepResult.Ok("migrate", "Database migrations applied.")
+                        : StepResult.Fail("migrate", $"Migration failed (exit {applyRes.ExitCode}): {applyRes.StdErr.Trim()}");
+                }));
+        }
+
+        // 5. Docker compose up -d --remove-orphans
         var composeUpArgs = DockerComposeExecutor.BuildComposeBaseArgs(env);
         composeUpArgs.Add("up");
         composeUpArgs.Add("-d");
@@ -736,6 +766,26 @@ public sealed class DeployExecutor : IDeployExecutor
             var bytes = await session.ReadFileAsync(remotePath, ct).ConfigureAwait(false);
             hashes[key] = DotEnvDocument.ComputeSha256(Encoding.UTF8.GetString(bytes));
         }
+    }
+
+    public static string ResolveMigratorService(EnvironmentDefinition env)
+    {
+        if (!string.IsNullOrWhiteSpace(env.MigratorService))
+        {
+            return env.MigratorService.Trim();
+        }
+
+        return env.Images.ContainsKey("migrator") ? "migrator" : null;
+    }
+
+    private static List<string> BuildMigratorRunArgs(EnvironmentDefinition env, string migratorService)
+    {
+        var args = DockerComposeExecutor.BuildComposeBaseArgs(env);
+        args.Add("run");
+        args.Add("--rm");
+        args.Add("-T");
+        args.Add(migratorService);
+        return args;
     }
 
     public static Dictionary<string, string> BuildImageEnvironment(EnvironmentDefinition env, string targetTag)

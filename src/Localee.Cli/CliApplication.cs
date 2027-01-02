@@ -304,7 +304,7 @@ public static class CliApplication
         else
         {
             var kind = GetOption(args, "--kind") ?? "all";
-            res = await rt.BackupManager.RunBackupAsync(ws, env, kind, mode, sink, ct).ConfigureAwait(false);
+            res = await rt.BackupManager.RunBackupAsync(ws, env, kind, mode, sink, ct: ct).ConfigureAwait(false);
         }
 
         await stdout.WriteLineAsync(res.Run.Summary).ConfigureAwait(false);

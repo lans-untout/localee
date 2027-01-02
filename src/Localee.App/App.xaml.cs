@@ -52,9 +52,9 @@ public partial class App : System.Windows.Application
                 {
                     Dispatcher.Invoke(() => _mainWindow.Close());
                 },
-                onHealthTickAsync: () => Dispatcher.InvokeAsync(_viewModel.ScheduledHealthTickAsync).Task.Unwrap(),
-                onCertTickAsync: () => Dispatcher.InvokeAsync(_viewModel.ScheduledCertTickAsync).Task.Unwrap(),
-                onDriftTickAsync: () => Dispatcher.InvokeAsync(_viewModel.ScheduledDriftTickAsync).Task.Unwrap());
+                onHealthTickAsync: () => Dispatcher.InvokeAsync(MainViewModel.ScheduledHealthTickAsync).Task.Unwrap(),
+                onCertTickAsync: () => Dispatcher.InvokeAsync(MainViewModel.ScheduledCertTickAsync).Task.Unwrap(),
+                onDriftTickAsync: () => Dispatcher.InvokeAsync(MainViewModel.ScheduledDriftTickAsync).Task.Unwrap());
             _tray.Start();
         }
         catch (Exception ex)

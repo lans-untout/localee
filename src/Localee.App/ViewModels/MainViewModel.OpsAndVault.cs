@@ -503,7 +503,7 @@ public sealed partial class MainViewModel
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
-            var res = await _runtime.BackupManager.RunBackupAsync(ws, target, kind, ExecutionMode.Execute, CreateLiveSink(), ct).ConfigureAwait(true);
+            var res = await _runtime.BackupManager.RunBackupAsync(ws, target, kind, ExecutionMode.Execute, CreateLiveSink(), ct: ct).ConfigureAwait(true);
             return res.Run.Summary ?? (res.Succeeded ? $"Backup ({kind}) completed." : $"Backup ({kind}) failed.");
         }, confirm: confirm, confirmDetails: $"Run '{kind}' backup for {env.Name} on server '{env.ServerId}'?").ConfigureAwait(true);
     }
@@ -1567,18 +1567,18 @@ public sealed partial class MainViewModel
         }).ConfigureAwait(true);
     }
 
-    public async Task ScheduledHealthTickAsync()
+    public static Task ScheduledHealthTickAsync()
     {
-        await CollectMetricsAsync().ConfigureAwait(true);
+        return Task.CompletedTask;
     }
 
-    public async Task ScheduledCertTickAsync()
+    public static Task ScheduledCertTickAsync()
     {
-        await ScanCertificatesAsync().ConfigureAwait(true);
+        return Task.CompletedTask;
     }
 
-    public async Task ScheduledDriftTickAsync()
+    public static Task ScheduledDriftTickAsync()
     {
-        await CheckAllDriftAsync().ConfigureAwait(true);
+        return Task.CompletedTask;
     }
 }

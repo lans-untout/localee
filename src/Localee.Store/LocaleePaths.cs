@@ -138,12 +138,12 @@ public static class AtomicFileStore
 public sealed class CrossProcessLock : IDisposable
 {
     private readonly FileStream _lockStream;
-    private readonly Mutex _mutex;
+    private readonly Semaphore _semaphore;
     private bool _disposed;
 
-    private CrossProcessLock(Mutex mutex, FileStream lockStream)
+    private CrossProcessLock(Semaphore semaphore, FileStream lockStream)
     {
-        _mutex = mutex;
+        _semaphore = semaphore;
         _lockStream = lockStream;
     }
 
@@ -155,30 +155,19 @@ public sealed class CrossProcessLock : IDisposable
         if (OperatingSystem.IsWindows())
         {
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{rootDirectory}|{lockKey}")))[..16];
-            var mutex = new Mutex(initiallyOwned: false, name: $@"Local\Localee.{lockKey}.{hash}");
+            var semaphore = new Semaphore(initialCount: 1, maximumCount: 1, name: $@"Local\Localee.{lockKey}.{hash}");
             try
             {
-                var acquired = false;
-                try
+                if (!semaphore.WaitOne(wait))
                 {
-                    acquired = mutex.WaitOne(wait);
-                }
-                catch (AbandonedMutexException)
-                {
-                    acquired = true;
-                }
-
-                if (!acquired)
-                {
-                    mutex.Dispose();
                     throw new TimeoutException($"Timed out acquiring cross-process lock '{lockKey}'.");
                 }
 
-                return new CrossProcessLock(mutex, null);
+                return new CrossProcessLock(semaphore, null);
             }
             catch
             {
-                mutex.Dispose();
+                semaphore.Dispose();
                 throw;
             }
         }
@@ -212,18 +201,18 @@ public sealed class CrossProcessLock : IDisposable
         }
 
         _disposed = true;
-        if (_mutex is not null)
+        if (_semaphore is not null)
         {
             try
             {
-                _mutex.ReleaseMutex();
+                _semaphore.Release();
             }
             catch
             {
                 // Ignore if already released
             }
 
-            _mutex.Dispose();
+            _semaphore.Dispose();
         }
 
         _lockStream?.Dispose();

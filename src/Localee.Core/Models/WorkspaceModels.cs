@@ -104,6 +104,7 @@ public sealed class EnvironmentDefinition
     public string ComposeProject { get; set; } = string.Empty;
     public string ComposeFile { get; set; } = "docker-compose.yml";
     public string EnvFile { get; set; } = ".env";
+    public string MigratorService { get; set; }
     public string NginxSitePath { get; set; }
     public string NginxUpstream { get; set; }
     public bool NginxEnableMicroCache { get; set; }

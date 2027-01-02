@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -61,10 +62,25 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         workspace.SchemaVersion = CurrentSchemaVersion;
 
         var json = JsonSerializer.Serialize(workspace, StoreJson.Indented);
-        if (leakGuardRedactor is not null && leakGuardRedactor.ContainsAnySecret(BuildLeakGuardSurface(workspace)))
+        if (leakGuardRedactor is not null)
         {
-            throw new InvalidOperationException(
-                "Refused to save workspace.json because a plaintext secret value was detected. Use ${secret:...} references instead.");
+            var previous = LoadPreviousLeakGuardEntries();
+            foreach (var (key, value) in BuildLeakGuardEntries(workspace))
+            {
+                if (string.IsNullOrWhiteSpace(value) || !leakGuardRedactor.ContainsAnySecret(value))
+                {
+                    continue;
+                }
+
+                if (previous.TryGetValue(key, out var previousValue)
+                    && string.Equals(previousValue, value, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException(
+                    "Refused to save workspace.json because a plaintext secret value was detected. Use ${secret:...} references instead.");
+            }
         }
 
         using var _ = CrossProcessLock.Acquire(_paths.RootDirectory, "workspace");
@@ -99,48 +115,88 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         }
     }
 
-    private static string BuildLeakGuardSurface(Workspace workspace)
+    private Dictionary<string, string> LoadPreviousLeakGuardEntries()
+    {
+        try
+        {
+            if (!File.Exists(_paths.WorkspacePath))
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            var previousJson = File.ReadAllText(_paths.WorkspacePath);
+            if (string.IsNullOrWhiteSpace(previousJson))
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            var previousWorkspace = JsonSerializer.Deserialize<Workspace>(previousJson, StoreJson.Indented);
+            if (previousWorkspace is null)
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in BuildLeakGuardEntries(previousWorkspace))
+            {
+                map[key] = value;
+            }
+
+            return map;
+        }
+        catch
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private static List<(string Key, string Value)> BuildLeakGuardEntries(Workspace workspace)
     {
         // Only check fields that can legitimately carry credential material; checking the
         // whole JSON causes false positives when a weak secret value equals a public app
         // id/domain/repo name (e.g. password "syntropy" vs app id "syntropy").
-        var sb = new System.Text.StringBuilder();
+        static string StripRefs(string value) =>
+            SecretReferences.ReferenceRegex().Replace(value ?? string.Empty, string.Empty);
+
+        var entries = new List<(string Key, string Value)>();
         foreach (var srv in workspace.Servers)
         {
-            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(srv.PassphraseSecretRef ?? string.Empty, string.Empty));
+            entries.Add(($"server:{srv.Id}:passphrase", StripRefs(srv.PassphraseSecretRef)));
         }
 
         foreach (var env in workspace.Environments)
         {
-            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(env.GhcrTokenSecretRef ?? string.Empty, string.Empty));
-            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(env.GitHubTokenSecretRef ?? string.Empty, string.Empty));
-            foreach (var (_, value) in env.Settings.EnvVars)
+            entries.Add(($"env:{env.Id}:ghcr", StripRefs(env.GhcrTokenSecretRef)));
+            entries.Add(($"env:{env.Id}:github", StripRefs(env.GitHubTokenSecretRef)));
+            foreach (var (key, value) in env.Settings.EnvVars)
             {
-                sb.AppendLine(SecretReferences.ReferenceRegex().Replace(value ?? string.Empty, string.Empty));
+                entries.Add(($"env:{env.Id}:var:{key}", StripRefs(value)));
             }
 
-            foreach (var (_, value) in env.Settings.TemplateVariables)
+            foreach (var (key, value) in env.Settings.TemplateVariables)
             {
-                sb.AppendLine(SecretReferences.ReferenceRegex().Replace(value ?? string.Empty, string.Empty));
+                entries.Add(($"env:{env.Id}:tpl:{key}", StripRefs(value)));
             }
         }
 
         foreach (var app in workspace.Apps)
         {
-            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(app.GhcrTokenSecretRef ?? string.Empty, string.Empty));
-            sb.AppendLine(SecretReferences.ReferenceRegex().Replace(app.GitHubTokenSecretRef ?? string.Empty, string.Empty));
-            foreach (var step in app.CustomSteps)
+            entries.Add(($"app:{app.Id}:ghcr", StripRefs(app.GhcrTokenSecretRef)));
+            entries.Add(($"app:{app.Id}:github", StripRefs(app.GitHubTokenSecretRef)));
+            for (var i = 0; i < app.CustomSteps.Count; i++)
             {
-                sb.AppendLine(step.Command);
+                var step = app.CustomSteps[i];
+                var stepKey = string.IsNullOrWhiteSpace(step.Id) ? i.ToString(System.Globalization.CultureInfo.InvariantCulture) : step.Id;
+                entries.Add(($"app:{app.Id}:step:{stepKey}", StripRefs(step.Command)));
             }
 
             foreach (var runbook in app.Runbooks)
             {
-                sb.AppendLine(runbook.MarkdownNotes);
+                entries.Add(($"app:{app.Id}:runbook:{runbook.Id}", StripRefs(runbook.MarkdownNotes)));
             }
         }
 
-        return sb.ToString();
+        return entries;
     }
 }
 
