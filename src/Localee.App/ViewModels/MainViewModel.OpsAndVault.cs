@@ -443,7 +443,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("List backups", async ct =>
+        await RunRefreshAsync("List backups", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
@@ -537,7 +537,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Audit server-side timers", async ct =>
+        await RunRefreshAsync("Audit server-side timers", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
@@ -649,7 +649,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task CollectMetricsAsync()
     {
-        await RunOperationAsync("Collect server metrics", async ct =>
+        await RunRefreshAsync("Collect server metrics", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             ServerMetrics.Clear();
@@ -697,7 +697,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Server OS baseline audit", async ct =>
+        await RunRefreshAsync("Server OS baseline audit", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
@@ -1054,10 +1054,6 @@ public sealed partial class MainViewModel
             ws.Environments.Add(env);
             await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, ct).ConfigureAwait(true);
             await RefreshAllDataAsync().ConfigureAwait(true);
-            if (AutoScanEnabled)
-            {
-                _pendingSelectedAppRefresh = true;
-            }
             if (!string.IsNullOrWhiteSpace(NewEnvAppId))
             {
                 var newApp = Apps.FirstOrDefault(a => string.Equals(a.Id, NewEnvAppId, StringComparison.OrdinalIgnoreCase));

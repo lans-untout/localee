@@ -154,7 +154,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Preflight checks", async ct =>
+        await RunRefreshAsync("Preflight checks", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var report = await _runtime.DeployExecutor.RunPreflightAsync(ws, env, ct).ConfigureAwait(true);
@@ -181,7 +181,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("List GHCR tags", async ct =>
+        await RunRefreshAsync("List GHCR tags", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var token = await ResolveSecretRefAsync(env.GhcrTokenSecretRef, ct).ConfigureAwait(true);
@@ -228,7 +228,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Load GitHub Actions", async ct =>
+        await RunRefreshAsync("Load GitHub Actions", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var app = ws.FindApp(env.AppId);
@@ -561,7 +561,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Container status", async ct =>
+        await RunRefreshAsync("Container status", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
@@ -589,7 +589,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Container stats", async ct =>
+        await RunRefreshAsync("Container stats", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId) ?? throw new InvalidOperationException("Server not found.");
@@ -1058,7 +1058,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ScanCertificatesAsync()
     {
-        await RunOperationAsync("Scan TLS certificates", async ct =>
+        await RunRefreshAsync("Scan TLS certificates", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var certs = await _runtime.CertificateManager.ScanAllAsync(ws, AppSettings.CertWarnDays, AppSettings.CertCriticalDays, ct).ConfigureAwait(true);
@@ -1122,7 +1122,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("DNS & mail checks", async ct =>
+        await RunRefreshAsync("DNS & mail checks", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(env.ServerId);
@@ -1148,7 +1148,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Drift detection", async ct =>
+        await RunRefreshAsync("Drift detection", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
@@ -1174,7 +1174,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task CheckAllDriftAsync()
     {
-        await RunOperationAsync("Fleet drift scan", async ct =>
+        await RunRefreshAsync("Fleet drift scan", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var drifted = 0;

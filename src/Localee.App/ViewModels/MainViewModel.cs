@@ -56,6 +56,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, BackupRecord> _lastBackupByEnv = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource _operationCts;
     private CancellationTokenSource _logCts;
+    private readonly object _refreshCtsLock = new();
+    private readonly HashSet<CancellationTokenSource> _refreshCts = [];
     private bool _uiReady;
     private bool _initialized;
     private bool _disposed;
@@ -421,6 +423,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void LockApp(string reason = null)
     {
+        CancelActiveRefreshes();
         _runtime.Vault.Lock();
         IsVaultUnlocked = false;
         IsLocked = true;
@@ -435,6 +438,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        CancelActiveRefreshes();
         _runtime.Notifications.NotificationAdded -= OnNotificationAdded;
         _envPullCts?.Cancel();
         _envPullCts?.Dispose();
@@ -486,6 +490,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _operationCts?.Cancel();
             _logCts?.Cancel();
+            CancelActiveRefreshes();
             StatusMessage = "Cancellation requested.";
             AppendLog(">>> Cancellation requested by operator.");
         }
@@ -951,10 +956,116 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _operationCts?.Dispose();
             _operationCts = null;
             await RefreshRunsAndAuditAsync().ConfigureAwait(true);
-            if (_pendingSelectedAppRefresh)
+        }
+    }
+
+    private void CancelActiveRefreshes()
+    {
+        CancellationTokenSource[] snapshot;
+        lock (_refreshCtsLock)
+        {
+            snapshot = [.. _refreshCts];
+        }
+
+        foreach (var cts in snapshot)
+        {
+            try
             {
-                _pendingSelectedAppRefresh = false;
-                _ = RefreshSelectedAppDataAsync(false);
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private async Task RunRefreshAsync(string operationName, Func<CancellationToken, Task<string>> operation)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        using var cts = new CancellationTokenSource();
+        lock (_refreshCtsLock)
+        {
+            _refreshCts.Add(cts);
+        }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            AppendLog(">>> START " + operationName);
+            var resultSummary = await operation(cts.Token).ConfigureAwait(true);
+            sw.Stop();
+            var summary = string.IsNullOrWhiteSpace(resultSummary)
+                ? $"{operationName} completed in {sw.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}s."
+                : resultSummary;
+            StatusMessage = summary;
+            AppendLog("<<< DONE " + summary);
+            LastRunSummary = summary;
+        }
+        catch (OperationCanceledException)
+        {
+            sw.Stop();
+            StatusMessage = $"{operationName} cancelled after {sw.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}s.";
+            AppendLog("<<< CANCELLED " + StatusMessage);
+        }
+        catch (HostKeyUnpinnedException ex)
+        {
+            sw.Stop();
+            var shouldPin = DialogService.ConfirmHostKeyPin(ex.Host, ex.Algorithm, ex.Fingerprint);
+            if (shouldPin)
+            {
+                try
+                {
+                    var ws = await _runtime.WorkspaceStore.LoadAsync(CancellationToken.None).ConfigureAwait(true);
+                    var srv = ws.Servers.FirstOrDefault(s => string.Equals(s.Host, ex.Host, StringComparison.OrdinalIgnoreCase));
+                    if (srv is not null)
+                    {
+                        srv.HostKeyFingerprintSha256 = ex.Fingerprint;
+                        srv.HostKeyAlgorithm = ex.Algorithm;
+                        await _runtime.WorkspaceStore.SaveAsync(ws, _runtime.Redactor, CancellationToken.None).ConfigureAwait(true);
+                        await _runtime.SshExecutor.InvalidatePoolAsync(srv.Id).ConfigureAwait(true);
+                        StatusMessage = $"Host key pinned for '{srv.Id}' ({ex.Fingerprint}). Retry the action.";
+                        AppendLog("<<< HOSTKEY " + StatusMessage);
+                        _runtime.Notifications.Notify(NotificationSeverity.Success, "SSH Host Key Pinned", StatusMessage);
+                        await RefreshAllDataAsync().ConfigureAwait(true);
+                        return;
+                    }
+                }
+                catch (Exception pinEx)
+                {
+                    StatusMessage = $"Host key pin failed: {_runtime.Redactor.Redact(pinEx.Message)}";
+                    AppendLog("<<< HOSTKEY " + StatusMessage);
+                    return;
+                }
+            }
+
+            StatusMessage = "Host key not pinned. Connection refused.";
+            AppendLog("<<< HOSTKEY " + StatusMessage);
+            _runtime.Notifications.Notify(NotificationSeverity.Warning, "SSH Host Key Unpinned", StatusMessage);
+        }
+        catch (HostKeyMismatchException ex)
+        {
+            sw.Stop();
+            StatusMessage = $"HOST KEY MISMATCH for {ex.Host}: expected {ex.ExpectedFingerprint}, got {ex.ActualFingerprint}. Connection aborted!";
+            AppendLog("<<< HOSTKEY " + StatusMessage);
+            _runtime.Notifications.Notify(NotificationSeverity.Error, "SSH Host Key Mismatch", StatusMessage);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            var safeMessage = _runtime.Redactor.Redact(ex.Message);
+            StatusMessage = $"{operationName} failed: {safeMessage}";
+            AppendLog("<<< ERROR " + safeMessage);
+            _runtime.Notifications.Notify(NotificationSeverity.Error, operationName, safeMessage);
+        }
+        finally
+        {
+            lock (_refreshCtsLock)
+            {
+                _refreshCts.Remove(cts);
             }
         }
     }

@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task RefreshStatusMatrixAsync()
     {
-        await RunOperationAsync("Refresh status & certificates (all apps)", async ct =>
+        await RunRefreshAsync("Refresh status & certificates (all apps)", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             AppStatusRows.Clear();

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -119,7 +119,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync($"Inspect {serverId} (SSH)", async ct =>
+        await RunRefreshAsync($"Inspect {serverId} (SSH)", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var srv = ws.FindServer(serverId);

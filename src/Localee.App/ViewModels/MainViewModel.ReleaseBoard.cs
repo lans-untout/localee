@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -167,8 +167,6 @@ public sealed partial class MainViewModel
     private DateTimeOffset? _releaseVersionsLoadedAtUtc;
     private ReleaseBoardCacheFile _releaseCache;
     private bool _releaseCacheLoaded;
-    private bool _infrastructureRefreshInProgress;
-    private bool _pendingSelectedAppRefresh;
     private DateTimeOffset? _infrastructureCheckedAtUtc;
     private readonly HashSet<string> _refreshingMachines = new(StringComparer.OrdinalIgnoreCase);
 
@@ -230,19 +228,13 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (IsBusy)
-        {
-            _pendingSelectedAppRefresh = true;
-            return;
-        }
-
         if (syncApps)
         {
             await SyncGitHubAppsAsync().ConfigureAwait(true);
         }
 
         await RefreshReleaseVersionsAsync().ConfigureAwait(true);
-        if (!IsLocked && !IsBusy && SelectedApp is not null)
+        if (!IsLocked && SelectedApp is not null)
         {
             await RefreshAppStatusAsync().ConfigureAwait(true);
         }
@@ -675,7 +667,7 @@ public sealed partial class MainViewModel
         }
 
         var envIds = FilteredEnvironments.Select(e => e.Id).ToList();
-        await RunOperationAsync("Refresh available versions", async ct =>
+        await RunRefreshAsync("Refresh available versions", async ct =>
         {
             await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
@@ -1208,7 +1200,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Scan status & certificates", async ct =>
+        await RunRefreshAsync("Scan status & certificates", async ct =>
         {
             await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
@@ -1352,7 +1344,7 @@ public sealed partial class MainViewModel
         }
 
         var targetAppId = SelectedApp?.Id ?? string.Empty;
-        await RunOperationAsync($"Detect deployed tag via SSH ({envCard.Name})", async ct =>
+        await RunRefreshAsync($"Detect deployed tag via SSH ({envCard.Name})", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var env = ws.FindEnvironment(envCard.EnvId);
@@ -1741,23 +1733,18 @@ public sealed partial class MainViewModel
 
     private async Task RefreshInfrastructureCoreAsync()
     {
-        if (IsLocked || !IsVaultUnlocked || _infrastructureRefreshInProgress)
+        if (IsLocked || !IsVaultUnlocked)
         {
             return;
         }
 
-        _infrastructureRefreshInProgress = true;
         try
         {
             var ct = CancellationToken.None;
             await RefreshVaultFromDiskIfPossibleAsync(ct).ConfigureAwait(true);
             var hetznerToken = await ResolveSecretRefAsync(GlobalHetznerTokenSecretId, ct).ConfigureAwait(true);
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
-            var machines = new List<InfrastructureMachine>();
-            foreach (var srv in ws.Servers)
-            {
-                machines.Add(await QueryInfrastructureMachineAsync(ws, srv, hetznerToken, ct).ConfigureAwait(true));
-            }
+            var machines = await Task.WhenAll(ws.Servers.Select(srv => QueryInfrastructureMachineAsync(ws, srv, hetznerToken, ct))).ConfigureAwait(true);
 
             InfrastructureMachines.Clear();
             foreach (var machine in machines)
@@ -1771,10 +1758,6 @@ public sealed partial class MainViewModel
         catch (Exception ex)
         {
             AppendLog("Infrastructure refresh note: " + _runtime.Redactor.Redact(ex.Message));
-        }
-        finally
-        {
-            _infrastructureRefreshInProgress = false;
         }
     }
 
@@ -2190,7 +2173,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Preflight checks", async ct =>
+        await RunRefreshAsync("Preflight checks", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
@@ -2218,7 +2201,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Load release notes", async ct =>
+        await RunRefreshAsync("Load release notes", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var app = ws.FindApp(env.AppId);

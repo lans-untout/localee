@@ -135,7 +135,7 @@ public partial class MainWindow : Window
 
     private void TryRefreshAppStatus()
     {
-        if (_viewModel.IsLocked || _viewModel.IsBusy || _viewModel.SelectedApp is null || !_viewModel.AutoScanEnabled)
+        if (_viewModel.IsLocked || _viewModel.SelectedApp is null || !_viewModel.AutoScanEnabled)
         {
             return;
         }

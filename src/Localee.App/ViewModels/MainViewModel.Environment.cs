@@ -270,7 +270,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Environment status & health", async ct =>
+        await RunRefreshAsync("Environment status & health", async ct =>
         {
             var ws = await _runtime.WorkspaceStore.LoadAsync(ct).ConfigureAwait(true);
             var target = ws.FindEnvironment(env.Id) ?? env;
@@ -320,7 +320,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        await RunOperationAsync("Health URL probes", async ct =>
+        await RunRefreshAsync("Health URL probes", async ct =>
         {
             await ProbeEnvHealthUrlsAsync(env, ct).ConfigureAwait(true);
             return $"Health probes: {EnvHealthProbes.Count(p => p.Success)}/{EnvHealthProbes.Count} OK.";
